@@ -15,6 +15,7 @@ actual val defaultCryptoService: CryptoService = object : CryptoService {
 	override val digest: DigestService = JsDigestService
 
 	override val hmac: HmacService = JsHmacService
+	override val mlKem: MlKemService? get() = JsMlKemService.takeIf { it.supportedAlgorithms.isNotEmpty() }
 }
 
 actual val defaultCryptoServiceAvailable get() = defaultJsCryptoAvailable()

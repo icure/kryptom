@@ -26,6 +26,24 @@ object JvmMlKemService : MlKemService {
 		)
 	}
 
+	override suspend fun <A : MlKemAlgorithm> loadEncapsulationKey(
+		algorithm: A,
+		encapsulationKey: ByteArray
+	): MlKemEncapsulationKey<A> {
+		algorithm.requireValidEncapsulationKey(encapsulationKey)
+		return MlKemEncapsulationKey(MLKEMPublicKeyParameters(algorithm.bcParameters, encapsulationKey), algorithm)
+	}
+
+	override suspend fun <A : MlKemAlgorithm> loadKeyPairFromSeed(algorithm: A, seed: ByteArray): MlKemKeyPair<A> {
+		MlKemAlgorithm.requireValidSeed(seed)
+		// A 64 bytes encoding is read by BouncyCastle as the seed of the key pair
+		val privateKey = MLKEMPrivateKeyParameters(algorithm.bcParameters, seed)
+		return MlKemKeyPair(
+			MlKemDecapsulationKey(privateKey, algorithm),
+			MlKemEncapsulationKey(privateKey.publicKeyParameters, algorithm)
+		)
+	}
+
 	override suspend fun exportEncapsulationKey(key: MlKemEncapsulationKey<*>): ByteArray =
 		key.key.encoded
 

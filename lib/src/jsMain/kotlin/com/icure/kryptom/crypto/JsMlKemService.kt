@@ -1,5 +1,6 @@
 package com.icure.kryptom.crypto
 
+import com.icure.kryptom.js.asArrayBuffer
 import com.icure.kryptom.js.asByteArray
 import com.icure.kryptom.js.jsCrypto
 import com.icure.kryptom.js.jsSupportsKeyGeneration
@@ -9,7 +10,9 @@ import org.khronos.webgl.ArrayBuffer
 import kotlin.js.json
 
 object JsMlKemService : MlKemService {
-	private val keyPairUsages = arrayOf("encapsulateKey", "encapsulateBits", "decapsulateKey", "decapsulateBits")
+	private val encapsulationKeyUsages = arrayOf("encapsulateKey", "encapsulateBits")
+	private val decapsulationKeyUsages = arrayOf("decapsulateKey", "decapsulateBits")
+	private val keyPairUsages = encapsulationKeyUsages + decapsulationKeyUsages
 
 	// WebCrypto names the ML-KEM algorithms after their FIPS 203 parameter set, as the identifier does.
 	override val supportedAlgorithms: Set<MlKemAlgorithm> by lazy {
@@ -17,7 +20,7 @@ object JsMlKemService : MlKemService {
 	}
 
 	override suspend fun <A : MlKemAlgorithm> generateKeyPair(algorithm: A): MlKemKeyPair<A> {
-		require(algorithm in supportedAlgorithms) { "$algorithm is not supported by this javascript runtime" }
+		requireSupported(algorithm)
 		val pair = jsCrypto.subtle.generateKey(json("name" to algorithm.identifier), true, keyPairUsages).await()
 		return MlKemKeyPair(
 			MlKemDecapsulationKey(
@@ -30,6 +33,40 @@ object JsMlKemService : MlKemService {
 			)
 		)
 	}
+
+	override suspend fun <A : MlKemAlgorithm> loadEncapsulationKey(
+		algorithm: A,
+		encapsulationKey: ByteArray
+	): MlKemEncapsulationKey<A> {
+		requireSupported(algorithm)
+		algorithm.requireValidEncapsulationKey(encapsulationKey)
+		return MlKemEncapsulationKey(importEncapsulationKey(algorithm, encapsulationKey), algorithm)
+	}
+
+	override suspend fun <A : MlKemAlgorithm> loadKeyPairFromSeed(algorithm: A, seed: ByteArray): MlKemKeyPair<A> {
+		requireSupported(algorithm)
+		MlKemAlgorithm.requireValidSeed(seed)
+		val decapsulationKey = jsCrypto.subtle.importKey(
+			"raw-seed",
+			seed.asArrayBuffer(),
+			json("name" to algorithm.identifier),
+			true,
+			decapsulationKeyUsages
+		).await()
+		return MlKemKeyPair(
+			MlKemDecapsulationKey(decapsulationKey, algorithm),
+			MlKemEncapsulationKey(jsCrypto.subtle.getPublicKey(decapsulationKey, encapsulationKeyUsages).await(), algorithm)
+		)
+	}
+
+	private suspend fun importEncapsulationKey(algorithm: MlKemAlgorithm, encapsulationKey: ByteArray): dynamic =
+		jsCrypto.subtle.importKey(
+			"raw-public",
+			encapsulationKey.asArrayBuffer(),
+			json("name" to algorithm.identifier),
+			true,
+			encapsulationKeyUsages
+		).await()
 
 	override suspend fun exportEncapsulationKey(key: MlKemEncapsulationKey<*>): ByteArray =
 		(jsCrypto.subtle.exportKey("raw-public", key.key).await() as ArrayBuffer).asByteArray()
