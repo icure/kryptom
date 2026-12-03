@@ -128,9 +128,6 @@ kotlin {
 			implementation(kotlin("test-common"))
 			implementation(kotlin("test-annotations-common"))
 		}
-		jvmMain.dependencies {
-			implementation(libs.bouncyCastle)
-		}
 		jvmTest.dependencies{
 			implementation(libs.kotestRunnerJunit)
 		}
@@ -142,8 +139,10 @@ kotlin {
 				implementation(libs.kotlinCoroutines)
 			}
 		}
-		androidMain.dependencies {
-			implementation(libs.bouncyCastle)
+		val jvmAndAndroidMain by getting {
+			dependencies {
+				implementation(libs.bouncyCastle)
+			}
 		}
 		val androidHostTest by getting {
 			dependencies {
