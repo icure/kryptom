@@ -1,6 +1,8 @@
 import org.jetbrains.kotlin.gradle.ExperimentalKotlinGradlePluginApi
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+import org.jetbrains.kotlin.gradle.plugin.mpp.KotlinNativeTarget
 import org.jetbrains.kotlin.gradle.plugin.mpp.apple.XCFramework
+import org.jetbrains.kotlin.konan.target.KonanTarget
 import java.util.*
 
 plugins {
@@ -76,7 +78,8 @@ kotlin {
 			(localProperties["ios.simulator"] as? String)?.let { testRun.deviceId = it }
 		}
 	}
-	macosArm64()
+	val macosTarget = macosArm64()
+	(iosAll + macosTarget).forEach { configureSwiftBridge(it) }
 	val linux64Target = linuxX64()
 	val linuxArmTarget = linuxArm64()
 	listOf(
@@ -154,6 +157,48 @@ kotlin {
 }
 
 configureJvmTest()
+
+/**
+ * Compiles the Swift bridge to CryptoKit (src/appleMain/swift) into a static library for an Apple target, and binds it
+ * through the kryptomSwift cinterop, which embeds the library in the klib.
+ * The bridge is built for the minimum system versions of Kotlin/Native (minVersion in konan.properties): it checks
+ * at runtime for apis of newer systems, which are weakly linked.
+ */
+fun configureSwiftBridge(target: KotlinNativeTarget) {
+	val (swiftTarget, sdk) = when (target.konanTarget) {
+		KonanTarget.IOS_ARM64 -> "arm64-apple-ios14.0" to "iphoneos"
+		KonanTarget.IOS_X64 -> "x86_64-apple-ios14.0-simulator" to "iphonesimulator"
+		KonanTarget.IOS_SIMULATOR_ARM64 -> "arm64-apple-ios14.0-simulator" to "iphonesimulator"
+		KonanTarget.MACOS_ARM64 -> "arm64-apple-macos11.0" to "macosx"
+		else -> error("No Swift bridge for ${target.name}")
+	}
+	val sources = fileTree("src/appleMain/swift") { include("**/*.swift") }
+	val outputDir = layout.buildDirectory.dir("swift/${target.name}")
+	val compileSwiftBridge = tasks.register<Exec>("compileSwiftBridge${target.name.replaceFirstChar { it.uppercase() }}") {
+		inputs.files(sources)
+		outputs.dir(outputDir)
+		doFirst { outputDir.get().asFile.mkdirs() }
+		val out = outputDir.get().asFile
+		executable = "xcrun"
+		args(
+			"--sdk", sdk, "swiftc", "-parse-as-library", "-emit-library", "-static", "-O",
+			"-module-name", "KryptomSwift", "-target", swiftTarget,
+			// No back deployment libraries: the bridge only uses apis of the systems that have them, checked at runtime
+			"-runtime-compatibility-version", "none",
+			"-emit-objc-header", "-emit-objc-header-path", out.resolve("KryptomSwift-Swift.h").path,
+			"-o", out.resolve("libKryptomSwift.a").path
+		)
+		args(sources.files.map { it.path })
+	}
+	target.compilations.named("main") {
+		cinterops.register("kryptomSwift") {
+			definitionFile = project.file("src/nativeInterop/cinterop/kryptomSwift.def")
+			includeDirs(outputDir)
+			extraOpts("-libraryPath", outputDir.get().asFile.path)
+		}
+	}
+	tasks.named("cinteropKryptomSwift${target.name.replaceFirstChar { it.uppercase() }}") { dependsOn(compileSwiftBridge) }
+}
 
 fun projectHasSignatureProperties() =
 	listOf("signing.keyId", "signing.secretKeyRingFile", "signing.password").all { propertyOrLocal(it) != null }
