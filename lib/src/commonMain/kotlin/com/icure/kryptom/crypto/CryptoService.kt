@@ -34,4 +34,9 @@ interface CryptoService {
 	val digest: DigestService
 
 	val hmac: HmacService
+
+	/**
+	 * Provides access to ML-KEM functions, or null if the platform does not offer a native ML-KEM implementation.
+	 */
+	val mlKem: MlKemService?
 }

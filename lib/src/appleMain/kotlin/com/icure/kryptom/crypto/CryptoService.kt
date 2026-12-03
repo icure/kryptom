@@ -13,6 +13,7 @@ actual val defaultCryptoService: CryptoService = object : CryptoService {
 	override val digest: DigestService = IosDigestService
 
 	override val hmac: HmacService = IosHmacService
+	override val mlKem: MlKemService? = null
 }
 
 actual val defaultCryptoServiceAvailable = true

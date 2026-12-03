@@ -270,3 +270,135 @@ sealed interface HmacAlgorithm {
 expect class HmacKey<out A : HmacAlgorithm> {
 	val algorithm: A
 }
+
+/**
+ * Represents an ML-KEM parameter set, as specified in [FIPS 203](https://csrc.nist.gov/pubs/fips/203/final).
+ * @param k the rank of the module: number of polynomials in the vectors of the scheme.
+ */
+sealed class MlKemAlgorithm(val k: Int) {
+	/**
+	 * Unique identifier for the algorithm: the name of the parameter set in FIPS 203.
+	 */
+	abstract val identifier: String
+
+	/**
+	 * Size in bytes of the encapsulation (public) key: ByteEncode12 of t̂ followed by the 32 bytes seed ρ.
+	 */
+	val encapsulationKeySize: Int get() = 384 * k + 32
+
+	/**
+	 * Size in bytes of the expanded decapsulation (private) key: ByteEncode12 of ŝ, the encapsulation key, its
+	 * SHA3-256 hash and the 32 bytes implicit rejection value z.
+	 */
+	val decapsulationKeySize: Int get() = 768 * k + 96
+
+	/**
+	 * Encapsulation key check of FIPS 203 (7.2): the key has the size of the parameter set, and each 12-bit
+	 * coefficient of its encoded vector is reduced modulo q.
+	 */
+	internal fun requireValidEncapsulationKey(encapsulationKey: ByteArray) {
+		require(encapsulationKey.size == encapsulationKeySize) {
+			"$identifier encapsulation key should be $encapsulationKeySize bytes, got ${encapsulationKey.size}"
+		}
+		for (i in 0 until 384 * k step 3) {
+			val b0 = encapsulationKey[i].toInt() and 0xFF
+			val b1 = encapsulationKey[i + 1].toInt() and 0xFF
+			val b2 = encapsulationKey[i + 2].toInt() and 0xFF
+			require((b0 or ((b1 and 0x0F) shl 8)) < Q && ((b1 shr 4) or (b2 shl 4)) < Q) {
+				"$identifier encapsulation key has a coefficient not reduced modulo $Q"
+			}
+		}
+	}
+
+	/**
+	 * ML-KEM-512, security category 1.
+	 */
+	data object MlKem512 : MlKemAlgorithm(2) {
+		override val identifier: String = Identifiers.ML_KEM_512
+	}
+
+	/**
+	 * ML-KEM-768, security category 3. Default parameter set recommended by NIST.
+	 */
+	data object MlKem768 : MlKemAlgorithm(3) {
+		override val identifier: String = Identifiers.ML_KEM_768
+	}
+
+	/**
+	 * ML-KEM-1024, security category 5.
+	 */
+	data object MlKem1024 : MlKemAlgorithm(4) {
+		override val identifier: String = Identifiers.ML_KEM_1024
+	}
+
+	companion object {
+		private object Identifiers {
+			const val ML_KEM_512 = "ML-KEM-512"
+			const val ML_KEM_768 = "ML-KEM-768"
+			const val ML_KEM_1024 = "ML-KEM-1024"
+		}
+
+		/**
+		 * Size in bytes of the seed (d || z) from which a key pair is deterministically derived. It is the same for
+		 * all parameter sets.
+		 */
+		const val SEED_SIZE = 64
+
+		private const val Q = 3329
+
+		internal fun requireValidSeed(seed: ByteArray) {
+			require(seed.size == SEED_SIZE) { "ML-KEM seed should be $SEED_SIZE bytes, got ${seed.size}" }
+		}
+
+		/**
+		 * All the ML-KEM parameter sets.
+		 */
+		val all: Set<MlKemAlgorithm> get() = setOf(MlKem512, MlKem768, MlKem1024)
+
+		/**
+		 * Get an algorithm from its identifier.
+		 * @param identifier the identifier of the algorithm.
+		 * @return the algorithm.
+		 * @throws IllegalArgumentException if the identifier is unknown.
+		 */
+		@Throws(IllegalArgumentException::class)
+		fun fromIdentifier(identifier: String): MlKemAlgorithm = when (identifier) {
+			Identifiers.ML_KEM_512 -> MlKem512
+			Identifiers.ML_KEM_768 -> MlKem768
+			Identifiers.ML_KEM_1024 -> MlKem1024
+			else -> throw IllegalArgumentException("Unknown ml-kem algorithm $identifier")
+		}
+	}
+}
+
+/**
+ * Represents an ML-KEM encapsulation (public) key, for the parameter set [A].
+ */
+expect class MlKemEncapsulationKey<out A : MlKemAlgorithm> {
+	val algorithm: A
+}
+
+/**
+ * Represents an ML-KEM decapsulation (private) key, for the parameter set [A].
+ */
+expect class MlKemDecapsulationKey<out A : MlKemAlgorithm> {
+	val algorithm: A
+}
+
+/**
+ * Represents an ML-KEM key pair.
+ * @param decapsulationKey the decapsulation (private) key.
+ * @param encapsulationKey the encapsulation (public) key corresponding to the decapsulation key.
+ */
+data class MlKemKeyPair<out A : MlKemAlgorithm>(
+	val decapsulationKey: MlKemDecapsulationKey<A>,
+	val encapsulationKey: MlKemEncapsulationKey<A>
+) {
+	init {
+		require(decapsulationKey.algorithm == encapsulationKey.algorithm) {
+			"Decapsulation and encapsulation keys must have the same algorithm"
+		}
+	}
+
+	val algorithm: A get() = decapsulationKey.algorithm
+}

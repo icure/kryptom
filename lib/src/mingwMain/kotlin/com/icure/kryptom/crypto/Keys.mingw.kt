@@ -294,3 +294,18 @@ class BCryptRsaFullPrivateKeyBlob(
         ).packedBytes
     }
 }
+/**
+ * ML-KEM encapsulation key, in its raw FIPS 203 encoding.
+ */
+actual class MlKemEncapsulationKey<out A : MlKemAlgorithm>(
+    internal val rawKey: ByteArray,
+    actual val algorithm: A
+)
+
+/**
+ * ML-KEM decapsulation key, as the seed (d || z) it is derived from.
+ */
+actual class MlKemDecapsulationKey<out A : MlKemAlgorithm>(
+    internal val seed: ByteArray,
+    actual val algorithm: A
+)

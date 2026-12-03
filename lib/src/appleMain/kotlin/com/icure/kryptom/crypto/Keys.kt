@@ -38,3 +38,14 @@ fun <A : RsaAlgorithm> PrivateRsaKey<A>.dropTypeInfo(): PrivateRsaKey<*> = this
 fun <A : RsaAlgorithm> PublicRsaKey<A>.dropTypeInfo(): PublicRsaKey<*> = this
 fun <A : HmacAlgorithm> HmacKey<A>.dropTypeInfo(): HmacKey<*> = this
 fun <A : AesAlgorithm> AesKey<A>.dropTypeInfo(): AesKey<*> = this
+
+// ML-KEM on Apple platforms is only in CryptoKit, which is not reachable from Kotlin/Native: the ML-KEM keys can't be
+// instantiated.
+
+actual class MlKemEncapsulationKey<out A : MlKemAlgorithm> private constructor(
+	actual val algorithm: A
+)
+
+actual class MlKemDecapsulationKey<out A : MlKemAlgorithm> private constructor(
+	actual val algorithm: A
+)

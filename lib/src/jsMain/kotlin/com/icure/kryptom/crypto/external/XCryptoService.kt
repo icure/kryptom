@@ -10,6 +10,7 @@ import com.icure.kryptom.crypto.DigestService
 import com.icure.kryptom.crypto.HmacAlgorithm
 import com.icure.kryptom.crypto.HmacKey
 import com.icure.kryptom.crypto.HmacService
+import com.icure.kryptom.crypto.MlKemService
 import com.icure.kryptom.crypto.PrivateRsaKey
 import com.icure.kryptom.crypto.PrivateRsaKeyJwk
 import com.icure.kryptom.crypto.PublicRsaKey
@@ -83,6 +84,8 @@ private class ServiceAdapter(
 	override val rsa: RsaService = RsaServiceAdapter(service.rsa)
 	override val strongRandom: StrongRandom = StrongRandomAdapter(service.strongRandom)
 	override val hmac: HmacService = HmacServiceAdapter(service.hmac)
+	// External services do not provide ml-kem
+	override val mlKem: MlKemService? = null
 }
 
 private class XServiceAdapter(

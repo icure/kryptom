@@ -6,6 +6,7 @@ actual val defaultCryptoService: CryptoService = object : CryptoService {
 	override val strongRandom: StrongRandom get() = OpensslStrongRandom
 	override val digest: DigestService get() = OpensslDigestService
 	override val hmac: HmacService get() = OpensslHmacService
+	override val mlKem: MlKemService? get() = OpensslMlKemService.takeIf { it.supportedAlgorithms.isNotEmpty() }
 }
 
 actual val defaultCryptoServiceAvailable = true

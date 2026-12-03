@@ -36,6 +36,15 @@ fun defaultJsCryptoAvailable(): Boolean =
 	jsCryptoOrNull != null
 
 /**
+ * Whether the runtime can generate keys for the algorithm, through the synchronous `SubtleCrypto.supports` of the
+ * "Modern Algorithms in WebCrypto" extension (which also brings ML-KEM). Runtimes without it are considered to
+ * not support the algorithm.
+ */
+internal fun jsSupportsKeyGeneration(algorithmName: String): Boolean =
+	jsCryptoOrNull != null &&
+		js("typeof SubtleCrypto !== 'undefined' && typeof SubtleCrypto.supports === 'function' && SubtleCrypto.supports('generateKey', algorithmName)") as Boolean
+
+/**
  * https://developer.mozilla.org/en-US/docs/Web/API/Crypto
  */
 internal external class Crypto {
@@ -68,6 +77,9 @@ internal external class SubtleCrypto {
 	 * https://developer.mozilla.org/en-US/docs/Web/API/SubtleCrypto/exportKey
 	 */
 	fun exportKey(format: String, key: dynamic): Promise<dynamic>
+
+	// From the "Modern Algorithms in WebCrypto" extension
+	fun getPublicKey(key: dynamic, keyUsages: Array<String>): Promise<dynamic>
 
 	/**
 	 * https://developer.mozilla.org/en-US/docs/Web/API/SubtleCrypto/importKey

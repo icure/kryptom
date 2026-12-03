@@ -1,5 +1,7 @@
 package com.icure.kryptom.crypto
 
+import org.bouncycastle.crypto.params.MLKEMPrivateKeyParameters
+import org.bouncycastle.crypto.params.MLKEMPublicKeyParameters
 import java.security.PrivateKey
 import java.security.PublicKey
 import javax.crypto.SecretKey
@@ -36,5 +38,21 @@ actual class AesKey<out A : AesAlgorithm>(
  */
 actual class HmacKey<out A : HmacAlgorithm>(
 	internal val key: SecretKey,
+	actual val algorithm: A
+)
+
+/**
+ * Represents an ML-KEM encapsulation key.
+ */
+actual class MlKemEncapsulationKey<out A : MlKemAlgorithm>(
+	internal val key: MLKEMPublicKeyParameters,
+	actual val algorithm: A
+)
+
+/**
+ * Represents an ML-KEM decapsulation key.
+ */
+actual class MlKemDecapsulationKey<out A : MlKemAlgorithm>(
+	internal val key: MLKEMPrivateKeyParameters,
 	actual val algorithm: A
 )
