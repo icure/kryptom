@@ -1,0 +1,76 @@
+package com.icure.kryptom.crypto
+
+import com.icure.kryptom.apple.swift.KryptomMlKem
+import com.icure.kryptom.apple.swift.KryptomMlKemParameterSet
+import com.icure.kryptom.apple.swift.KryptomMlKemParameterSetMlKem1024
+import com.icure.kryptom.apple.swift.KryptomMlKemParameterSetMlKem768
+import com.icure.kryptom.apple.toByteArray
+import com.icure.kryptom.apple.toNSData
+import com.icure.kryptom.utils.PlatformMethodException
+import kotlinx.cinterop.CPointer
+import kotlinx.cinterop.ObjCObjectVar
+import kotlinx.cinterop.alloc
+import kotlinx.cinterop.memScoped
+import kotlinx.cinterop.ptr
+import kotlinx.cinterop.value
+import platform.Foundation.NSError
+
+/**
+ * ML-KEM of CryptoKit (iOS and macOS 26 and later), through the Swift bridge of src/appleMain/swift since CryptoKit has
+ * no Objective-C api. CryptoKit does not implement ML-KEM-512.
+ */
+object IosMlKemService : MlKemService {
+	override val supportedAlgorithms: Set<MlKemAlgorithm> by lazy {
+		if (KryptomMlKem.isAvailable()) setOf(MlKemAlgorithm.MlKem768, MlKemAlgorithm.MlKem1024) else emptySet()
+	}
+
+	override suspend fun <A : MlKemAlgorithm> generateKeyPair(algorithm: A): MlKemKeyPair<A> {
+		requireSupported(algorithm)
+		val pair = callingSwift("generateKeyPair") { error -> KryptomMlKem.generateKeyPair(algorithm.parameterSet, error) }
+		return MlKemKeyPair(
+			MlKemDecapsulationKey(pair.seed().toByteArray(), algorithm),
+			MlKemEncapsulationKey(pair.encapsulationKey().toByteArray(), algorithm)
+		)
+	}
+
+	override suspend fun exportEncapsulationKey(key: MlKemEncapsulationKey<*>): ByteArray =
+		key.rawKey.copyOf()
+
+	override suspend fun exportDecapsulationKeySeed(key: MlKemDecapsulationKey<*>): ByteArray =
+		key.seed.copyOf()
+
+	override suspend fun <A : MlKemAlgorithm> loadEncapsulationKey(
+		algorithm: A,
+		encapsulationKey: ByteArray
+	): MlKemEncapsulationKey<A> {
+		requireSupported(algorithm)
+		algorithm.requireValidEncapsulationKey(encapsulationKey)
+		return MlKemEncapsulationKey(encapsulationKey.copyOf(), algorithm)
+	}
+
+	override suspend fun <A : MlKemAlgorithm> loadKeyPairFromSeed(algorithm: A, seed: ByteArray): MlKemKeyPair<A> {
+		requireSupported(algorithm)
+		MlKemAlgorithm.requireValidSeed(seed)
+		val encapsulationKey = callingSwift("encapsulationKeyFromSeed") { error ->
+			KryptomMlKem.encapsulationKeyFromSeed(seed.toNSData(), algorithm.parameterSet, error)
+		}
+		return MlKemKeyPair(
+			MlKemDecapsulationKey(seed.copyOf(), algorithm),
+			MlKemEncapsulationKey(encapsulationKey.toByteArray(), algorithm)
+		)
+	}
+
+	private val MlKemAlgorithm.parameterSet: KryptomMlKemParameterSet get() = when (this) {
+		MlKemAlgorithm.MlKem768 -> KryptomMlKemParameterSetMlKem768
+		MlKemAlgorithm.MlKem1024 -> KryptomMlKemParameterSetMlKem1024
+		MlKemAlgorithm.MlKem512 -> throw IllegalArgumentException("CryptoKit does not implement $this")
+	}
+
+	private fun <T : Any> callingSwift(operation: String, block: (CPointer<ObjCObjectVar<NSError?>>) -> T?): T = memScoped {
+		val error = alloc<ObjCObjectVar<NSError?>>()
+		block(error.ptr) ?: throw PlatformMethodException(
+			"CryptoKit $operation failed: ${error.value?.localizedDescription}",
+			error.value?.code?.toInt()
+		)
+	}
+}
