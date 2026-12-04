@@ -1,7 +1,9 @@
 import org.jetbrains.kotlin.gradle.ExperimentalKotlinGradlePluginApi
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 import org.jetbrains.kotlin.gradle.plugin.mpp.KotlinNativeTarget
+import org.jetbrains.kotlin.gradle.plugin.mpp.TestExecutable
 import org.jetbrains.kotlin.gradle.plugin.mpp.apple.XCFramework
+import org.jetbrains.kotlin.konan.target.HostManager
 import org.jetbrains.kotlin.konan.target.KonanTarget
 import java.util.*
 
@@ -80,6 +82,7 @@ kotlin {
 	}
 	val macosTarget = macosArm64()
 	(iosAll + macosTarget).forEach { configureSwiftBridge(it) }
+	val hostIsLinux = HostManager.hostIsLinux
 	val linux64Target = linuxX64()
 	val linuxArmTarget = linuxArm64()
 	listOf(
@@ -101,6 +104,13 @@ kotlin {
 				freeCompilerArgs += listOf("-linker-option", "--allow-shlib-undefined")
 				localProperties["cinteropsLibsDir"]?.also {
 					linkerOpts.add(0, "-L$it")
+				}
+				// Test executables link against a Linux libcrypto, which a macOS or Windows host does not have
+				// (cinteropsLibsDir holds the host's own), and they could not run there anyway.
+				if (this is TestExecutable) {
+					linkTaskProvider.configure {
+						onlyIf("Linux test executables are linked on a Linux host only") { hostIsLinux }
+					}
 				}
 			}
 		}
