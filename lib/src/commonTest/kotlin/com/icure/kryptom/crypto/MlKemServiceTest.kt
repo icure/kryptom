@@ -10,6 +10,7 @@ import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe
 
 private const val ML_KEM_Q = 3329
+private const val ML_KEM_SHARED_SECRET_SIZE = 32
 
 /**
  * Decodes the 12-bit coefficients of the polynomial vector at the start of an encoded encapsulation key
@@ -34,6 +35,14 @@ class MlKemServiceTest : StringSpec({
 			Triple("ML-KEM-512", 800, 1632),
 			Triple("ML-KEM-768", 1184, 2400),
 			Triple("ML-KEM-1024", 1568, 3168),
+		)
+	}
+
+	"Algorithms should have the cipher text sizes of FIPS 203" {
+		algorithms.map { it.identifier to it.cipherTextSize } shouldContainExactly listOf(
+			"ML-KEM-512" to 768,
+			"ML-KEM-768" to 1088,
+			"ML-KEM-1024" to 1568,
 		)
 	}
 
@@ -104,6 +113,61 @@ class MlKemServiceTest : StringSpec({
 				mlKem.exportEncapsulationKey(second.encapsulationKey).toList()
 			mlKem.exportDecapsulationKeySeed(first.decapsulationKey).toList() shouldNotBe
 				mlKem.exportDecapsulationKeySeed(second.decapsulationKey).toList()
+		}
+
+		"$algorithm - decapsulation should retrieve the secret of the encapsulation".config(enabled = supported) {
+			val keyPair = mlKem!!.generateKeyPair(algorithm)
+			val encapsulation = mlKem.encapsulate(keyPair.encapsulationKey)
+			encapsulation.sharedSecret.size shouldBe ML_KEM_SHARED_SECRET_SIZE
+			encapsulation.cipherText.size shouldBe algorithm.cipherTextSize
+			mlKem.decapsulate(keyPair.decapsulationKey, encapsulation.cipherText).toList() shouldBe
+				encapsulation.sharedSecret.toList()
+		}
+
+		"$algorithm - keys loaded from their exports should encapsulate and decapsulate".config(enabled = supported) {
+			val generated = mlKem!!.generateKeyPair(algorithm)
+			val encapsulationKey = mlKem.loadEncapsulationKey(algorithm, mlKem.exportEncapsulationKey(generated.encapsulationKey))
+			val decapsulationKey = mlKem.loadKeyPairFromSeed(
+				algorithm,
+				mlKem.exportDecapsulationKeySeed(generated.decapsulationKey)
+			).decapsulationKey
+			val encapsulation = mlKem.encapsulate(encapsulationKey)
+			mlKem.decapsulate(decapsulationKey, encapsulation.cipherText).toList() shouldBe
+				encapsulation.sharedSecret.toList()
+		}
+
+		"$algorithm - each encapsulation should produce a new secret and cipher text".config(enabled = supported) {
+			val encapsulationKey = mlKem!!.generateKeyPair(algorithm).encapsulationKey
+			val first = mlKem.encapsulate(encapsulationKey)
+			val second = mlKem.encapsulate(encapsulationKey)
+			first.sharedSecret.toList() shouldNotBe second.sharedSecret.toList()
+			first.cipherText.toList() shouldNotBe second.cipherText.toList()
+		}
+
+		"$algorithm - decapsulation of an altered cipher text should give another secret without failing".config(enabled = supported) {
+			val keyPair = mlKem!!.generateKeyPair(algorithm)
+			val encapsulation = mlKem.encapsulate(keyPair.encapsulationKey)
+			val altered = encapsulation.cipherText.copyOf().also { it[0] = (it[0].toInt() xor 1).toByte() }
+			val rejected = mlKem.decapsulate(keyPair.decapsulationKey, altered)
+			rejected.size shouldBe ML_KEM_SHARED_SECRET_SIZE
+			rejected.toList() shouldNotBe encapsulation.sharedSecret.toList()
+			// Implicit rejection derives the secret from z and the cipher text: the same altered cipher text gives the same secret
+			mlKem.decapsulate(keyPair.decapsulationKey, altered).toList() shouldBe rejected.toList()
+		}
+
+		"$algorithm - decapsulation with another key should give another secret without failing".config(enabled = supported) {
+			val encapsulation = mlKem!!.encapsulate(mlKem.generateKeyPair(algorithm).encapsulationKey)
+			val otherDecapsulationKey = mlKem.generateKeyPair(algorithm).decapsulationKey
+			mlKem.decapsulate(otherDecapsulationKey, encapsulation.cipherText).toList() shouldNotBe
+				encapsulation.sharedSecret.toList()
+		}
+
+		"$algorithm - decapsulation should refuse cipher texts of the wrong size".config(enabled = supported) {
+			val keyPair = mlKem!!.generateKeyPair(algorithm)
+			val cipherText = mlKem.encapsulate(keyPair.encapsulationKey).cipherText
+			listOf(cipherText.copyOf(cipherText.size - 1), cipherText.copyOf(cipherText.size + 1), ByteArray(0)).forEach {
+				shouldThrow<IllegalArgumentException> { mlKem.decapsulate(keyPair.decapsulationKey, it) }
+			}
 		}
 	}
 })

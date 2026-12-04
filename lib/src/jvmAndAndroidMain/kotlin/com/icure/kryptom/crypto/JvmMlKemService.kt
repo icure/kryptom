@@ -1,11 +1,13 @@
 package com.icure.kryptom.crypto
 
-import java.security.SecureRandom
 import org.bouncycastle.crypto.generators.MLKEMKeyPairGenerator
+import org.bouncycastle.crypto.kems.MLKEMExtractor
+import org.bouncycastle.crypto.kems.MLKEMGenerator
 import org.bouncycastle.crypto.params.MLKEMKeyGenerationParameters
 import org.bouncycastle.crypto.params.MLKEMParameters
 import org.bouncycastle.crypto.params.MLKEMPrivateKeyParameters
 import org.bouncycastle.crypto.params.MLKEMPublicKeyParameters
+import java.security.SecureRandom
 
 /**
  * ML-KEM through the lightweight api of BouncyCastle, which does not require the BouncyCastle provider to be
@@ -54,5 +56,29 @@ object JvmMlKemService : MlKemService {
 		MlKemAlgorithm.MlKem512 -> MLKEMParameters.ml_kem_512
 		MlKemAlgorithm.MlKem768 -> MLKEMParameters.ml_kem_768
 		MlKemAlgorithm.MlKem1024 -> MLKEMParameters.ml_kem_1024
+	}
+
+	override suspend fun encapsulate(encapsulationKey: MlKemEncapsulationKey<*>): MlKemEncapsulation {
+		MLKEMGenerator(random).let { generator ->
+			generator.generateEncapsulated(encapsulationKey.key).let { encapsulated ->
+				try {
+    				return MlKemEncapsulation(
+						sharedSecret = encapsulated.secret,
+						cipherText = encapsulated.encapsulation
+					)
+				} finally {
+					encapsulated.destroy()
+				}
+			}
+		}
+	}
+
+	override suspend fun decapsulate(
+		decapsulationKey: MlKemDecapsulationKey<*>,
+		cipherText: ByteArray
+	): ByteArray {
+		requireValidCipherText(decapsulationKey, cipherText)
+		return MLKEMExtractor(decapsulationKey.key)
+			.extractSecret(cipherText)
 	}
 }
