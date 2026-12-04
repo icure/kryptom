@@ -274,6 +274,8 @@ expect class HmacKey<out A : HmacAlgorithm> {
 /**
  * Represents an ML-KEM parameter set, as specified in [FIPS 203](https://csrc.nist.gov/pubs/fips/203/final).
  * @param k the rank of the module: number of polynomials in the vectors of the scheme.
+ * @param du the number of bits each coefficient of the vector u is compressed to in the ciphertext.
+ * @param dv the number of bits each coefficient of the polynomial v is compressed to in the ciphertext.
  */
 sealed class MlKemAlgorithm(
 	val k: Int,
@@ -299,9 +301,10 @@ sealed class MlKemAlgorithm(
 		get() = 768 * k + 96
 
 	/**
-	 * Size in bytes of the cipherText expected for each algorithm
+	 * Size in bytes of the ciphertext: the vector u (k polynomials of 256 coefficients of [du] bits) followed by the
+	 * polynomial v (256 coefficients of [dv] bits).
 	 */
-	val cipherTextSize: Int
+	val ciphertextSize: Int
 		get() = 32 * (du * k + dv)
 
 	/**
@@ -319,6 +322,15 @@ sealed class MlKemAlgorithm(
 			require((b0 or ((b1 and 0x0F) shl 8)) < Q && ((b1 shr 4) or (b2 shl 4)) < Q) {
 				"$identifier encapsulation key has a coefficient not reduced modulo $Q"
 			}
+		}
+	}
+
+	/**
+	 * Ciphertext type check of FIPS 203 (7.3): the ciphertext has the size of the parameter set.
+	 */
+	internal fun requireValidCiphertext(ciphertext: ByteArray) {
+		require(ciphertext.size == ciphertextSize) {
+			"$identifier ciphertext should be $ciphertextSize bytes, got ${ciphertext.size}"
 		}
 	}
 
