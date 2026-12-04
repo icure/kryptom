@@ -1,4 +1,3 @@
-import org.jetbrains.kotlin.gradle.ExperimentalKotlinGradlePluginApi
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 import org.jetbrains.kotlin.gradle.plugin.mpp.KotlinNativeTarget
 import org.jetbrains.kotlin.gradle.plugin.mpp.TestExecutable
@@ -65,7 +64,6 @@ kotlin {
 		configureAndroidLibrary()
 	}
 	val iosSimulators = listOf(
-		iosX64(),
 		iosSimulatorArm64()
 	)
 	val iosAll = iosSimulators + iosArm64()
