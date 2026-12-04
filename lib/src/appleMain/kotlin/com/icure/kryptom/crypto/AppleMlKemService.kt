@@ -19,7 +19,8 @@ import platform.Foundation.NSError
  * ML-KEM of CryptoKit (iOS and macOS 26 and later), through the Swift bridge of src/appleMain/swift since CryptoKit has
  * no Objective-C api. CryptoKit does not implement ML-KEM-512.
  */
-object IosMlKemService : MlKemService {
+object AppleMlKemService : MlKemService {
+
 	override val supportedAlgorithms: Set<MlKemAlgorithm> by lazy {
 		if (KryptomMlKem.isAvailable()) setOf(MlKemAlgorithm.MlKem768, MlKemAlgorithm.MlKem1024) else emptySet()
 	}
