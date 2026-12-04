@@ -114,6 +114,17 @@ object BCryptMlKemService : MlKemService {
         }
     }
 
+    override suspend fun encapsulate(encapsulationKey: MlKemEncapsulationKey<*>): MlKemEncapsulation {
+        TODO("Not yet implemented")
+    }
+
+    override suspend fun decapsulate(
+        decapsulationKey: MlKemDecapsulationKey<*>,
+        ciphertext: ByteArray
+    ): ByteArray {
+        TODO("Not yet implemented")
+    }
+
     override suspend fun exportEncapsulationKey(key: MlKemEncapsulationKey<*>): ByteArray =
         key.rawKey.copyOf()
 
