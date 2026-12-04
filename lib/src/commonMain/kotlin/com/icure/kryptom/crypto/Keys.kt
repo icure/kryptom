@@ -275,7 +275,11 @@ expect class HmacKey<out A : HmacAlgorithm> {
  * Represents an ML-KEM parameter set, as specified in [FIPS 203](https://csrc.nist.gov/pubs/fips/203/final).
  * @param k the rank of the module: number of polynomials in the vectors of the scheme.
  */
-sealed class MlKemAlgorithm(val k: Int) {
+sealed class MlKemAlgorithm(
+	val k: Int,
+	val du: Int,
+	val dv: Int
+) {
 	/**
 	 * Unique identifier for the algorithm: the name of the parameter set in FIPS 203.
 	 */
@@ -284,13 +288,21 @@ sealed class MlKemAlgorithm(val k: Int) {
 	/**
 	 * Size in bytes of the encapsulation (public) key: ByteEncode12 of t̂ followed by the 32 bytes seed ρ.
 	 */
-	val encapsulationKeySize: Int get() = 384 * k + 32
+	val encapsulationKeySize: Int
+		get() = 384 * k + 32
 
 	/**
 	 * Size in bytes of the expanded decapsulation (private) key: ByteEncode12 of ŝ, the encapsulation key, its
 	 * SHA3-256 hash and the 32 bytes implicit rejection value z.
 	 */
-	val decapsulationKeySize: Int get() = 768 * k + 96
+	val decapsulationKeySize: Int
+		get() = 768 * k + 96
+
+	/**
+	 * Size in bytes of the cipherText expected for each algorithm
+	 */
+	val cipherTextSize: Int
+		get() = 32 * (du * k + dv)
 
 	/**
 	 * Encapsulation key check of FIPS 203 (7.2): the key has the size of the parameter set, and each 12-bit
@@ -313,21 +325,21 @@ sealed class MlKemAlgorithm(val k: Int) {
 	/**
 	 * ML-KEM-512, security category 1.
 	 */
-	data object MlKem512 : MlKemAlgorithm(2) {
+	data object MlKem512 : MlKemAlgorithm(2, 10, 4) {
 		override val identifier: String = Identifiers.ML_KEM_512
 	}
 
 	/**
 	 * ML-KEM-768, security category 3. Default parameter set recommended by NIST.
 	 */
-	data object MlKem768 : MlKemAlgorithm(3) {
+	data object MlKem768 : MlKemAlgorithm(3, 10, 4) {
 		override val identifier: String = Identifiers.ML_KEM_768
 	}
 
 	/**
 	 * ML-KEM-1024, security category 5.
 	 */
-	data object MlKem1024 : MlKemAlgorithm(4) {
+	data object MlKem1024 : MlKemAlgorithm(4, 11, 5) {
 		override val identifier: String = Identifiers.ML_KEM_1024
 	}
 
