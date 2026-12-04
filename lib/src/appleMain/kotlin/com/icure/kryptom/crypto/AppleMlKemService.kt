@@ -61,6 +61,38 @@ object AppleMlKemService : MlKemService {
 		)
 	}
 
+	override suspend fun encapsulate(encapsulationKey: MlKemEncapsulationKey<*>): MlKemEncapsulation {
+		val encapsulation = callingSwift("encapsulate") { error ->
+			KryptomMlKem.encapsulate(
+				encapsulationKey = encapsulationKey.rawKey.toNSData(),
+				parameterSet = encapsulationKey.algorithm.parameterSet,
+				error = error,
+			)
+		}
+		return MlKemEncapsulation(
+			sharedSecret = encapsulation.sharedSecret().toByteArray(),
+			ciphertext = encapsulation.ciphertext().toByteArray(),
+		)
+	}
+
+	override suspend fun decapsulate(
+		decapsulationKey: MlKemDecapsulationKey<*>,
+		ciphertext: ByteArray
+	): ByteArray {
+		decapsulationKey.algorithm.requireValidCiphertext(ciphertext)
+
+		val sharedSecret = callingSwift("decapsulate") { error ->
+			KryptomMlKem.decapsulateWithSeed(
+				seed = decapsulationKey.seed.toNSData(),
+				ciphertext = ciphertext.toNSData(),
+				parameterSet = decapsulationKey.algorithm.parameterSet,
+				error = error
+			)
+		}
+
+		return sharedSecret.toByteArray()
+	}
+
 	private val MlKemAlgorithm.parameterSet: KryptomMlKemParameterSet get() = when (this) {
 		MlKemAlgorithm.MlKem768 -> KryptomMlKemParameterSetMlKem768
 		MlKemAlgorithm.MlKem1024 -> KryptomMlKemParameterSetMlKem1024
