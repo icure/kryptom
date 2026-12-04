@@ -59,6 +59,31 @@ object JsMlKemService : MlKemService {
 		)
 	}
 
+	override suspend fun encapsulate(encapsulationKey: MlKemEncapsulationKey<*>): MlKemEncapsulation {
+		return jsCrypto.subtle.encapsulateBits(
+			algorithm = json("name" to encapsulationKey.algorithm.identifier),
+			key = encapsulationKey.key,
+		).await().let {
+			MlKemEncapsulation(
+				sharedSecret = it.sharedKey.asByteArray(),
+				cipherText = it.ciphertext.asByteArray()
+			)
+		}
+	}
+
+	override suspend fun decapsulate(
+		decapsulationKey: MlKemDecapsulationKey<*>,
+		cipherText: ByteArray
+	): ByteArray {
+		requireValidCipherText(decapsulationKey, cipherText)
+
+		return jsCrypto.subtle.decapsulateBits(
+			algorithm = json("name" to decapsulationKey.algorithm.identifier),
+			key = decapsulationKey.key,
+			ciphertext = cipherText.asArrayBuffer()
+		).await().asByteArray()
+	}
+
 	private suspend fun importEncapsulationKey(algorithm: MlKemAlgorithm, encapsulationKey: ByteArray): dynamic =
 		jsCrypto.subtle.importKey(
 			"raw-public",
