@@ -116,4 +116,25 @@ internal external class SubtleCrypto {
 	 * https://developer.mozilla.org/en-US/docs/Web/API/SubtleCrypto/digest
 	 */
 	fun digest(algorithm: String, data: ArrayBuffer): Promise<ArrayBuffer>
+
+	/**
+	 * From the "Modern Algorithms in WebCrypto" extension, still a draft (experimental in Node):
+	 * https://wicg.github.io/webcrypto-modern-algos/#dfn-SubtleCrypto-method-encapsulateBits
+	 * The key needs the "encapsulateBits" usage.
+	 */
+	fun encapsulateBits(algorithm: Json, key: dynamic): Promise<EncapsulatedBits>
+
+	/**
+	 * From the "Modern Algorithms in WebCrypto" extension, still a draft (experimental in Node):
+	 * https://wicg.github.io/webcrypto-modern-algos/#dfn-SubtleCrypto-method-decapsulateBits
+	 * The key needs the "decapsulateBits" usage. Rejects a ciphertext of the wrong size with an OperationError, but
+	 * never an altered one of the right size (implicit rejection of ML-KEM).
+	 */
+	fun decapsulateBits(algorithm: Json, key: dynamic, ciphertext: ArrayBuffer): Promise<ArrayBuffer>
+
+}
+
+internal external interface EncapsulatedBits{
+	val sharedKey: ArrayBuffer
+	val ciphertext: ArrayBuffer
 }
