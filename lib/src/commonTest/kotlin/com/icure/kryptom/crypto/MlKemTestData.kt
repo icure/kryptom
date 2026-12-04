@@ -101,8 +101,8 @@ val mlKemKeyFixtures = listOf(
 )
 
 /**
- * A cipher text and the shared secret its decapsulation gives, for the key pair derived from a seed (base64).
- * @property description how the cipher text was made: by an encapsulation, or altered after it so that decapsulation
+ * A ciphertext and the shared secret its decapsulation gives, for the key pair derived from a seed (base64).
+ * @property description how the ciphertext was made: by an encapsulation, or altered after it so that decapsulation
  * gives the implicit rejection secret of FIPS 203.
  */
 data class MlKemDecapsulationFixture(
@@ -110,12 +110,12 @@ data class MlKemDecapsulationFixture(
 	val algorithm: MlKemAlgorithm,
 	val description: String,
 	val seed: String,
-	val cipherText: String,
+	val ciphertext: String,
 	val sharedSecret: String
 )
 
-// Generated with kyber-py: ML_KEM.key_derive(seed), then ML_KEM.encaps(ek) for the encapsulated cipher text, and
-// ML_KEM.decaps(dk, c) on the same cipher text with its first bit flipped for the altered one.
+// Generated with kyber-py: ML_KEM.key_derive(seed), then ML_KEM.encaps(ek) for the encapsulated ciphertext, and
+// ML_KEM.decaps(dk, c) on the same ciphertext with its first bit flipped for the altered one.
 val mlKemDecapsulationFixtures = listOf(
 	MlKemDecapsulationFixture(
 		"Python (kyber-py 1.2.0)",

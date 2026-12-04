@@ -44,44 +44,39 @@ interface MlKemService {
 	suspend fun <A : MlKemAlgorithm> loadKeyPairFromSeed(algorithm: A, seed: ByteArray): MlKemKeyPair<A>
 
 	/**
-	 * Generate a secret and cipherText.
+	 * Generate a secret and ciphertext.
 	 *
 	 * The shared secret is 32 bytes drawn at random by the platform: two calls with the same key give a different
-	 * secret and cipher text. Keep the secret, as a symmetric key or as the input of a key derivation function, and
-	 * send the cipher text to the owner of the decapsulation key, who retrieves the secret with [decapsulate].
-	 * The cipher text is 768, 1088 or 1568 bytes for ML-KEM-512, ML-KEM-768 or ML-KEM-1024.
+	 * secret and ciphertext. Keep the secret, as a symmetric key or as the input of a key derivation function, and
+	 * send the ciphertext to the owner of the decapsulation key, who retrieves the secret with [decapsulate].
+	 * The ciphertext is [MlKemAlgorithm.ciphertextSize] bytes: 768, 1088 or 1568 for ML-KEM-512, ML-KEM-768 or
+	 * ML-KEM-1024.
 	 */
 	suspend fun encapsulate(encapsulationKey: MlKemEncapsulationKey<*>): MlKemEncapsulation
 
 	/**
-	 * Retrieve the secret by providing the decapsulation key and the cipher text
+	 * Retrieve the secret by providing the decapsulation key and the ciphertext.
 	 *
-	 * A cipher text of the right size is never refused, even when it was altered or made for another key: FIPS 203
+	 * A ciphertext of the right size is never refused, even when it was altered or made for another key: FIPS 203
 	 * (implicit rejection) then gives a pseudorandom secret unrelated to the one of [encapsulate], so that an attacker
 	 * learns nothing from the outcome. Only an authenticated use of the secret detects it, for example an HMAC
 	 * ([HmacService]) over the data encrypted with it.
 	 * @return the 32 bytes shared secret.
-	 * @throws IllegalArgumentException if the cipher text does not have the size of the parameter set of the key.
+	 * @throws IllegalArgumentException if the ciphertext does not have the size of the parameter set of the key.
 	 */
-	suspend fun decapsulate(decapsulationKey: MlKemDecapsulationKey<*>, cipherText: ByteArray): ByteArray
+	suspend fun decapsulate(decapsulationKey: MlKemDecapsulationKey<*>, ciphertext: ByteArray): ByteArray
 }
 
 internal fun MlKemService.requireSupported(algorithm: MlKemAlgorithm) {
 	require(algorithm in supportedAlgorithms) { "$algorithm is not supported on this platform" }
 }
 
-
-internal fun requireValidCipherText(decapsulationKey: MlKemDecapsulationKey<*>, cipherText: ByteArray) {
-	require(cipherText.size == decapsulationKey.algorithm.cipherTextSize) {
-		"The cipherText isn't matching the expected size for the currently used algorithm, got ${cipherText.size}, expected ${decapsulationKey.algorithm.cipherTextSize}."
-	}
-}
 /**
  * Result of [MlKemService.encapsulate].
  * @property sharedSecret the 32 bytes secret.
- * @property cipherText the encapsulation of the secret, to send to the owner of the decapsulation key.
+ * @property ciphertext the encapsulation of the secret, to send to the owner of the decapsulation key.
  */
 class MlKemEncapsulation(
 	val sharedSecret: ByteArray,
-	val cipherText: ByteArray
+	val ciphertext: ByteArray
 )

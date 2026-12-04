@@ -59,26 +59,23 @@ object JvmMlKemService : MlKemService {
 	}
 
 	override suspend fun encapsulate(encapsulationKey: MlKemEncapsulationKey<*>): MlKemEncapsulation {
-		MLKEMGenerator(random).let { generator ->
-			generator.generateEncapsulated(encapsulationKey.key).let { encapsulated ->
-				try {
-    				return MlKemEncapsulation(
-						sharedSecret = encapsulated.secret,
-						cipherText = encapsulated.encapsulation
-					)
-				} finally {
-					encapsulated.destroy()
-				}
-			}
+		val encapsulated = MLKEMGenerator(random).generateEncapsulated(encapsulationKey.key)
+		try {
+			return MlKemEncapsulation(
+				sharedSecret = encapsulated.secret,
+				ciphertext = encapsulated.encapsulation
+			)
+		} finally {
+			encapsulated.destroy()
 		}
 	}
 
 	override suspend fun decapsulate(
 		decapsulationKey: MlKemDecapsulationKey<*>,
-		cipherText: ByteArray
+		ciphertext: ByteArray
 	): ByteArray {
-		requireValidCipherText(decapsulationKey, cipherText)
+		decapsulationKey.algorithm.requireValidCiphertext(ciphertext)
 		return MLKEMExtractor(decapsulationKey.key)
-			.extractSecret(cipherText)
+			.extractSecret(ciphertext)
 	}
 }
