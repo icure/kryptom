@@ -39,5 +39,6 @@ enum class BCryptAlgorithm(
     BCRYPT_PBKDF2_ALGORITHM("PBKDF2"), // The original documentation marks this as a wide string
     BCRYPT_ECDSA_ALGORITHM("ECDSA"),
     BCRYPT_ECDH_ALGORITHM("ECDH"),
-    BCRYPT_XTS_AES_ALGORITHM("XTS-AES");
+    BCRYPT_XTS_AES_ALGORITHM("XTS-AES"),
+    BCRYPT_MLKEM_ALGORITHM("ML-KEM");
 }

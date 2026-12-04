@@ -36,6 +36,15 @@ fun defaultJsCryptoAvailable(): Boolean =
 	jsCryptoOrNull != null
 
 /**
+ * Whether the runtime can generate keys for the algorithm, through the synchronous `SubtleCrypto.supports` of the
+ * "Modern Algorithms in WebCrypto" extension (which also brings ML-KEM). Runtimes without it are considered to
+ * not support the algorithm.
+ */
+internal fun jsSupportsKeyGeneration(algorithmName: String): Boolean =
+	jsCryptoOrNull != null &&
+		js("typeof SubtleCrypto !== 'undefined' && typeof SubtleCrypto.supports === 'function' && SubtleCrypto.supports('generateKey', algorithmName)") as Boolean
+
+/**
  * https://developer.mozilla.org/en-US/docs/Web/API/Crypto
  */
 internal external class Crypto {
@@ -68,6 +77,9 @@ internal external class SubtleCrypto {
 	 * https://developer.mozilla.org/en-US/docs/Web/API/SubtleCrypto/exportKey
 	 */
 	fun exportKey(format: String, key: dynamic): Promise<dynamic>
+
+	// From the "Modern Algorithms in WebCrypto" extension
+	fun getPublicKey(key: dynamic, keyUsages: Array<String>): Promise<dynamic>
 
 	/**
 	 * https://developer.mozilla.org/en-US/docs/Web/API/SubtleCrypto/importKey
@@ -104,4 +116,25 @@ internal external class SubtleCrypto {
 	 * https://developer.mozilla.org/en-US/docs/Web/API/SubtleCrypto/digest
 	 */
 	fun digest(algorithm: String, data: ArrayBuffer): Promise<ArrayBuffer>
+
+	/**
+	 * From the "Modern Algorithms in WebCrypto" extension, still a draft (experimental in Node):
+	 * https://wicg.github.io/webcrypto-modern-algos/#dfn-SubtleCrypto-method-encapsulateBits
+	 * The key needs the "encapsulateBits" usage.
+	 */
+	fun encapsulateBits(algorithm: Json, key: dynamic): Promise<EncapsulatedBits>
+
+	/**
+	 * From the "Modern Algorithms in WebCrypto" extension, still a draft (experimental in Node):
+	 * https://wicg.github.io/webcrypto-modern-algos/#dfn-SubtleCrypto-method-decapsulateBits
+	 * The key needs the "decapsulateBits" usage. Rejects a ciphertext of the wrong size with an OperationError, but
+	 * never an altered one of the right size (implicit rejection of ML-KEM).
+	 */
+	fun decapsulateBits(algorithm: Json, key: dynamic, ciphertext: ArrayBuffer): Promise<ArrayBuffer>
+
+}
+
+internal external interface EncapsulatedBits{
+	val sharedKey: ArrayBuffer
+	val ciphertext: ArrayBuffer
 }

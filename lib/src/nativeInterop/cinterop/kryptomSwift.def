@@ -1,0 +1,9 @@
+# Bridge to the Swift only apis of CryptoKit (lib/src/appleMain/swift), compiled per target by the
+# compileSwiftBridge* tasks, which provide the header and library directories.
+language = Objective-C
+package = com.icure.kryptom.apple.swift
+headers = KryptomSwift-Swift.h
+headerFilter = KryptomSwift-Swift.h
+staticLibraries = libKryptomSwift.a
+# Swift runtime and overlays of the system, resolved against the SDK of the final link (-syslibroot)
+linkerOpts = -L/usr/lib/swift

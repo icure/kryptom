@@ -9,7 +9,6 @@ fun NamedDomainObjectContainer<KotlinSourceSet>.optInApple(vararg optIns: String
 		get("iosMain"),
 		get("macosMain"),
 		get("iosArm64Main"),
-		get("iosX64Main"),
 		get("iosSimulatorArm64Main"),
 		get("macosArm64Main"),
 	).forEach { sourceSet ->

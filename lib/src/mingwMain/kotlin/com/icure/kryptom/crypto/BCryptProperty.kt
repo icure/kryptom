@@ -75,6 +75,23 @@ sealed interface BCryptProperty<V> {
         }
     }
 
+    /**
+     * Parameter set of a key (BCRYPT_PARAMETER_SET_NAME), as a null terminated wide string. Only settable.
+     */
+    object ParameterSetNameProperty : BCryptProperty<String> {
+        override val propertyIdentifier: String = "ParameterSetName"
+
+        override fun settingValue(scope: MemScope, value: String): Pair<PUCHAR, Int> = value.utf16.let {
+            Pair(it.getPointer(scope).reinterpret(), it.size)
+        }
+
+        override fun gettingValue(
+            doGet: (resultBuffer: PUCHAR, resultBufferSize: Int, scope: MemScope) -> Int
+        ): String {
+            throw UnsupportedOperationException("Getting ParameterSetNameProperty is not supported")
+        }
+    }
+
     object ObjectLengthProperty : BCryptProperty<Int> {
         override val propertyIdentifier: String = "ObjectLength"
 

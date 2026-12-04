@@ -37,3 +37,13 @@ actual class HmacKey<out A : HmacAlgorithm>(
 	internal val keySize: Int,
 	actual val algorithm: A
 )
+
+actual class MlKemEncapsulationKey<out A : MlKemAlgorithm>(
+	internal val key: dynamic,
+	actual val algorithm: A
+)
+
+actual class MlKemDecapsulationKey<out A : MlKemAlgorithm>(
+	internal val key: dynamic,
+	actual val algorithm: A
+)

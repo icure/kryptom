@@ -1,6 +1,9 @@
-import org.jetbrains.kotlin.gradle.ExperimentalKotlinGradlePluginApi
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+import org.jetbrains.kotlin.gradle.plugin.mpp.KotlinNativeTarget
+import org.jetbrains.kotlin.gradle.plugin.mpp.TestExecutable
 import org.jetbrains.kotlin.gradle.plugin.mpp.apple.XCFramework
+import org.jetbrains.kotlin.konan.target.HostManager
+import org.jetbrains.kotlin.konan.target.KonanTarget
 import java.util.*
 
 plugins {
@@ -61,7 +64,6 @@ kotlin {
 		configureAndroidLibrary()
 	}
 	val iosSimulators = listOf(
-		iosX64(),
 		iosSimulatorArm64()
 	)
 	val iosAll = iosSimulators + iosArm64()
@@ -76,7 +78,9 @@ kotlin {
 			(localProperties["ios.simulator"] as? String)?.let { testRun.deviceId = it }
 		}
 	}
-	macosArm64()
+	val macosTarget = macosArm64()
+	(iosAll + macosTarget).forEach { configureSwiftBridge(it) }
+	val hostIsLinux = HostManager.hostIsLinux
 	val linux64Target = linuxX64()
 	val linuxArmTarget = linuxArm64()
 	listOf(
@@ -98,6 +102,13 @@ kotlin {
 				freeCompilerArgs += listOf("-linker-option", "--allow-shlib-undefined")
 				localProperties["cinteropsLibsDir"]?.also {
 					linkerOpts.add(0, "-L$it")
+				}
+				// Test executables link against a Linux libcrypto, which a macOS or Windows host does not have
+				// (cinteropsLibsDir holds the host's own), and they could not run there anyway.
+				if (this is TestExecutable) {
+					linkTaskProvider.configure {
+						onlyIf("Linux test executables are linked on a Linux host only") { hostIsLinux }
+					}
 				}
 			}
 		}
@@ -128,9 +139,6 @@ kotlin {
 			implementation(kotlin("test-common"))
 			implementation(kotlin("test-annotations-common"))
 		}
-		jvmMain.dependencies {
-			implementation(libs.bouncyCastle)
-		}
 		jvmTest.dependencies{
 			implementation(libs.kotestRunnerJunit)
 		}
@@ -142,8 +150,10 @@ kotlin {
 				implementation(libs.kotlinCoroutines)
 			}
 		}
-		androidMain.dependencies {
-			implementation(libs.bouncyCastle)
+		val jvmAndAndroidMain by getting {
+			dependencies {
+				implementation(libs.bouncyCastle)
+			}
 		}
 		val androidHostTest by getting {
 			dependencies {
@@ -155,6 +165,48 @@ kotlin {
 }
 
 configureJvmTest()
+
+/**
+ * Compiles the Swift bridge to CryptoKit (src/appleMain/swift) into a static library for an Apple target, and binds it
+ * through the kryptomSwift cinterop, which embeds the library in the klib.
+ * The bridge is built for the minimum system versions of Kotlin/Native (minVersion in konan.properties): it checks
+ * at runtime for apis of newer systems, which are weakly linked.
+ */
+fun configureSwiftBridge(target: KotlinNativeTarget) {
+	val (swiftTarget, sdk) = when (target.konanTarget) {
+		KonanTarget.IOS_ARM64 -> "arm64-apple-ios14.0" to "iphoneos"
+		KonanTarget.IOS_X64 -> "x86_64-apple-ios14.0-simulator" to "iphonesimulator"
+		KonanTarget.IOS_SIMULATOR_ARM64 -> "arm64-apple-ios14.0-simulator" to "iphonesimulator"
+		KonanTarget.MACOS_ARM64 -> "arm64-apple-macos11.0" to "macosx"
+		else -> error("No Swift bridge for ${target.name}")
+	}
+	val sources = fileTree("src/appleMain/swift") { include("**/*.swift") }
+	val outputDir = layout.buildDirectory.dir("swift/${target.name}")
+	val compileSwiftBridge = tasks.register<Exec>("compileSwiftBridge${target.name.replaceFirstChar { it.uppercase() }}") {
+		inputs.files(sources)
+		outputs.dir(outputDir)
+		doFirst { outputDir.get().asFile.mkdirs() }
+		val out = outputDir.get().asFile
+		executable = "xcrun"
+		args(
+			"--sdk", sdk, "swiftc", "-parse-as-library", "-emit-library", "-static", "-O",
+			"-module-name", "KryptomSwift", "-target", swiftTarget,
+			// No back deployment libraries: the bridge only uses apis of the systems that have them, checked at runtime
+			"-runtime-compatibility-version", "none",
+			"-emit-objc-header", "-emit-objc-header-path", out.resolve("KryptomSwift-Swift.h").path,
+			"-o", out.resolve("libKryptomSwift.a").path
+		)
+		args(sources.files.map { it.path })
+	}
+	target.compilations.named("main") {
+		cinterops.register("kryptomSwift") {
+			definitionFile = project.file("src/nativeInterop/cinterop/kryptomSwift.def")
+			includeDirs(outputDir)
+			extraOpts("-libraryPath", outputDir.get().asFile.path)
+		}
+	}
+	tasks.named("cinteropKryptomSwift${target.name.replaceFirstChar { it.uppercase() }}") { dependsOn(compileSwiftBridge) }
+}
 
 fun projectHasSignatureProperties() =
 	listOf("signing.keyId", "signing.secretKeyRingFile", "signing.password").all { propertyOrLocal(it) != null }
