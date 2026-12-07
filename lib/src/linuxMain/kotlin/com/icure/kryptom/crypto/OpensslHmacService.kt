@@ -10,9 +10,9 @@ import kotlinx.cinterop.cstr
 import kotlinx.cinterop.get
 import kotlinx.cinterop.interpretCPointer
 import kotlinx.cinterop.memScoped
-import kotlinx.cinterop.pin
 import kotlinx.cinterop.pointed
 import kotlinx.cinterop.ptr
+import kotlinx.cinterop.usePinned
 import kotlinx.cinterop.value
 import libcrypto.EVP_MAC_CTX_free
 import libcrypto.EVP_MAC_CTX_new
@@ -57,27 +57,25 @@ object OpensslHmacService : HmacService {
         try {
             if (ctx == null) throw PlatformMethodException("HMAC context initialization failed", null)
 
-            val rawKey = key.rawKey.asUByteArray().pin()
-            val pinnedData = data.asUByteArray().pin()
             val output = ByteArray(key.algorithm.digestSize)
-            val pinnedOutput = output.asUByteArray().pin()
             val outLength = alloc(0.toULong())
             // For a DSL to setup OSSL_PARAM can check https://github.com/whyoleg/cryptography-kotlin/blob/28457b8e16111b45ba55d708fda3939260932003/cryptography-providers/openssl3/api/src/commonMain/kotlin/internal/arrays.kt#L1-L27
             val params = allocArray<OSSL_PARAM>(2)
             OSSL_PARAM_construct_utf8_string("digest".cstr.ptr, digestName.cstr.ptr, digestName.length.toULong()).place(params[0].ptr)
             OSSL_PARAM_construct_end().place(params[1].ptr)
-            try {
-                EVP_MAC_init(ctx, rawKey.addressOf(0), key.rawKey.size.toULong(), params).ensureEvpSuccess("EVP_MAC_init")
-                EVP_MAC_update(ctx, pinnedData.addressOf(0), data.size.toULong())
-                EVP_MAC_final(ctx, null, outLength.ptr, 0.toULong()).ensureEvpSuccess("EVP_MAC_final (get size)")
-                check(outLength.value == output.size.toULong()) { "Unexpected output size - expected ${output.size}, required ${outLength.value}" }
-                EVP_MAC_final(ctx, pinnedOutput.addressOf(0), outLength.ptr, output.size.toULong()).ensureEvpSuccess("EVP_MAC_final")
-                check(outLength.value == output.size.toULong()) { "Unexpected output size written - expected ${output.size}, written ${outLength.value}" }
-                output
-            } finally {
-                pinnedData.unpin()
-                pinnedOutput.unpin()
+            key.rawKey.asUByteArray().usePinned { pinnedKey ->
+                data.asUByteArray().usePinned { pinnedData ->
+                    output.asUByteArray().usePinned { pinnedOutput ->
+                        EVP_MAC_init(ctx, pinnedKey.addressOf(0), key.rawKey.size.toULong(), params).ensureEvpSuccess("EVP_MAC_init")
+                        EVP_MAC_update(ctx, pinnedData.addressOf(0), data.size.toULong())
+                        EVP_MAC_final(ctx, null, outLength.ptr, 0.toULong()).ensureEvpSuccess("EVP_MAC_final (get size)")
+                        check(outLength.value == output.size.toULong()) { "Unexpected output size - expected ${output.size}, required ${outLength.value}" }
+                        EVP_MAC_final(ctx, pinnedOutput.addressOf(0), outLength.ptr, output.size.toULong()).ensureEvpSuccess("EVP_MAC_final")
+                        check(outLength.value == output.size.toULong()) { "Unexpected output size written - expected ${output.size}, written ${outLength.value}" }
+                    }
+                }
             }
+            output
         } finally {
             EVP_MAC_CTX_free(ctx)
             EVP_MAC_free(mac)
