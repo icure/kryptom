@@ -22,16 +22,23 @@ import libcrypto.EVP_KEYMGMT_free
 import libcrypto.EVP_PKEY
 import libcrypto.EVP_PKEY_CTX_free
 import libcrypto.EVP_PKEY_CTX_new_from_name
+import libcrypto.EVP_PKEY_CTX_new_from_pkey
 import libcrypto.EVP_PKEY_free
 import libcrypto.EVP_PKEY_generate
 import libcrypto.EVP_PKEY_get_octet_string_param
 import libcrypto.EVP_PKEY_keygen_init
 import libcrypto.EVP_PKEY_KEYPAIR
+import libcrypto.EVP_PKEY_PUBLIC_KEY
+import libcrypto.EVP_PKEY_decapsulate
+import libcrypto.EVP_PKEY_decapsulate_init
+import libcrypto.EVP_PKEY_encapsulate
+import libcrypto.EVP_PKEY_encapsulate_init
 import libcrypto.EVP_PKEY_fromdata
 import libcrypto.EVP_PKEY_fromdata_init
 import libcrypto.OSSL_PARAM
 import libcrypto.OSSL_PARAM_construct_end
 import libcrypto.OSSL_PARAM_construct_octet_string
+import kotlin.check
 
 /**
  * ML-KEM through the EVP api of OpenSSL, available from OpenSSL 3.5. OpenSSL names the ML-KEM algorithms after their
@@ -78,41 +85,132 @@ object OpensslMlKemService : MlKemService {
 		return MlKemEncapsulationKey(encapsulationKey.copyOf(), algorithm)
 	}
 
-	override suspend fun <A : MlKemAlgorithm> loadKeyPairFromSeed(algorithm: A, seed: ByteArray): MlKemKeyPair<A> = memScoped {
+	override suspend fun <A : MlKemAlgorithm> loadKeyPairFromSeed(algorithm: A, seed: ByteArray): MlKemKeyPair<A> {
 		requireSupported(algorithm)
 		MlKemAlgorithm.requireValidSeed(seed)
-		// The raw private key of OpenSSL is the expanded decapsulation key: the seed is given as a parameter instead.
-		val ctx = EVP_PKEY_CTX_new_from_name(null, algorithm.identifier, null)
-			?: throw PlatformMethodException("Could not initialise context", null)
-		val keyPtr = alloc<CPointerVar<EVP_PKEY>>()
-		try {
-			seed.usePinned { pinnedSeed ->
-				val params = allocArray<OSSL_PARAM>(2)
-				OSSL_PARAM_construct_octet_string(PARAM_SEED.cstr.ptr, pinnedSeed.addressOf(0), seed.size.toULong()).place(params[0].ptr)
-				OSSL_PARAM_construct_end().place(params[1].ptr)
-				EVP_PKEY_fromdata_init(ctx).ensureEvpSuccess("EVP_PKEY_fromdata_init")
-				EVP_PKEY_fromdata(ctx, keyPtr.ptr, EVP_PKEY_KEYPAIR, params).ensureEvpSuccess("EVP_PKEY_fromdata")
-			}
-			val key = checkNotNull(keyPtr.value) { "EVP_PKEY_fromdata succeeded without a key" }
+
+		return withKey(
+			algorithm = algorithm,
+			data = seed,
+			param = PARAM_SEED,
+			selection = EVP_PKEY_KEYPAIR
+		) { pKey ->
 			MlKemKeyPair(
 				MlKemDecapsulationKey(seed.copyOf(), algorithm),
-				MlKemEncapsulationKey(key.octetStringParam(PARAM_PUB_KEY, algorithm.encapsulationKeySize), algorithm)
+				MlKemEncapsulationKey(pKey.octetStringParam(PARAM_PUB_KEY, algorithm.encapsulationKeySize), algorithm)
 			)
-		} finally {
-			EVP_PKEY_free(keyPtr.value)
-			EVP_PKEY_CTX_free(ctx)
 		}
 	}
 
-	override suspend fun encapsulate(encapsulationKey: MlKemEncapsulationKey<*>): MlKemEncapsulation {
-		TODO("Not yet implemented")
+	private inline fun <T> withKey(algorithm: MlKemAlgorithm, data: ByteArray, param: String, selection: Int, block: (CPointer<EVP_PKEY>) -> T): T = memScoped {
+		// The raw private key of OpenSSL is the expanded decapsulation key: the seed is given as a parameter instead.
+		val ctx = EVP_PKEY_CTX_new_from_name(null, algorithm.identifier, null)
+			?: throw PlatformMethodException("Could not initialise context", null)
+
+		val keyPtr: CPointerVar<EVP_PKEY> = alloc<CPointerVar<EVP_PKEY>>()
+
+		try {
+			data.usePinned { pinnedData ->
+				val params = allocArray<OSSL_PARAM>(2)
+				OSSL_PARAM_construct_octet_string(param.cstr.ptr, pinnedData.addressOf(0), data.size.toULong()).place(params[0].ptr)
+				OSSL_PARAM_construct_end().place(params[1].ptr)
+				EVP_PKEY_fromdata_init(ctx).ensureEvpSuccess("EVP_PKEY_fromdata_init")
+				EVP_PKEY_fromdata(ctx, keyPtr.ptr, selection, params).ensureEvpSuccess("EVP_PKEY_fromdata")
+			}
+
+			block(
+				checkNotNull(keyPtr.value) { "EVP_PKEY_fromdata succeeded without a key" }
+			)
+		} finally {
+			EVP_PKEY_CTX_free(ctx)
+			EVP_PKEY_free(keyPtr.value)
+		}
+	}
+
+	override suspend fun encapsulate(encapsulationKey: MlKemEncapsulationKey<*>): MlKemEncapsulation = memScoped {
+		withKey(
+			algorithm = encapsulationKey.algorithm,
+			data = encapsulationKey.rawKey,
+			param = PARAM_PUB_KEY,
+			selection = EVP_PKEY_PUBLIC_KEY
+		) { pKey ->
+			val ctx = EVP_PKEY_CTX_new_from_pkey(null, pKey, null)
+				?: throw PlatformMethodException("Could not initialise context", null)
+			try {
+				EVP_PKEY_encapsulate_init(ctx, null)
+					.ensureEvpSuccess("EVP_PKEY_encapsulate_init")
+
+				val ciphertextLen = alloc<ULongVar> { value = encapsulationKey.algorithm.ciphertextSize.toULong() }
+				val sharedSecretLen = alloc<ULongVar> { value = 32u }
+
+				val ciphertext = UByteArray(encapsulationKey.algorithm.ciphertextSize)
+				val sharedSecret = UByteArray(32)
+
+				ciphertext.usePinned { pinnedCiphertext ->
+					sharedSecret.usePinned { pinnedSharedSecret ->
+						EVP_PKEY_encapsulate(
+							ctx = ctx,
+							wrappedkey = pinnedCiphertext.addressOf(0),
+							wrappedkeylen = ciphertextLen.ptr,
+							genkey = pinnedSharedSecret.addressOf(0),
+							genkeylen = sharedSecretLen.ptr
+						).ensureEvpSuccess("EVP_PKEY_encapsulate")
+					}
+				}
+
+				check(ciphertextLen.value.toInt() == ciphertext.size) { "Output (ciphertext) size is not the expected" }
+				check(sharedSecretLen.value.toInt() == sharedSecret.size) { "Output (sharedSecret) size is not the expected" }
+
+				MlKemEncapsulation(
+					sharedSecret = sharedSecret.asByteArray(),
+					ciphertext = ciphertext.asByteArray(),
+				)
+			} finally {
+				EVP_PKEY_CTX_free(ctx)
+			}
+		}
 	}
 
 	override suspend fun decapsulate(
 		decapsulationKey: MlKemDecapsulationKey<*>,
 		ciphertext: ByteArray
-	): ByteArray {
-		TODO("Not yet implemented")
+	): ByteArray = memScoped {
+		decapsulationKey.algorithm.requireValidCiphertext(ciphertext)
+
+		withKey(
+			algorithm = decapsulationKey.algorithm,
+			data = decapsulationKey.seed,
+			param = PARAM_SEED,
+			selection = EVP_PKEY_KEYPAIR
+		) { pKey ->
+			val ctx = EVP_PKEY_CTX_new_from_pkey(null, pKey, null)
+				?: throw PlatformMethodException("Could not initialise context", null)
+
+			try {
+				EVP_PKEY_decapsulate_init(ctx, null)
+					.ensureEvpSuccess("EVP_PKEY_decapsulate_init")
+
+				val sharedSecretLen = alloc<ULongVar> { value = 32u }
+				val sharedSecret = UByteArray(sharedSecretLen.value.toInt())
+
+				sharedSecret.usePinned { pinnedSharedSecret ->
+					ciphertext.asUByteArray().usePinned { pinnedCiphertext ->
+						EVP_PKEY_decapsulate(
+							ctx = ctx,
+							unwrapped = pinnedSharedSecret.addressOf(0),
+							unwrappedlen = sharedSecretLen.ptr,
+							wrapped = pinnedCiphertext.addressOf(0),
+							wrappedlen = ciphertext.size.toULong(),
+						).ensureEvpSuccess("EVP_PKEY_decapsulate")
+					}
+				}
+				check(sharedSecretLen.value.toInt() == sharedSecret.size) { "Output (sharedSecret) size is not the expected" }
+
+				sharedSecret.toByteArray()
+			} finally {
+				EVP_PKEY_CTX_free(ctx)
+			}
+		}
 	}
 
 	override suspend fun exportEncapsulationKey(key: MlKemEncapsulationKey<*>): ByteArray =
