@@ -2,6 +2,7 @@ package com.icure.kryptom.crypto
 
 import com.icure.kryptom.utils.OpensslErrorHandling.ensureEvpSuccess
 import com.icure.kryptom.utils.PlatformMethodException
+import com.icure.kryptom.utils.pinning
 import kotlinx.cinterop.CPointer
 import kotlinx.cinterop.CPointerVar
 import kotlinx.cinterop.ExperimentalForeignApi
@@ -49,13 +50,19 @@ object OpensslMlKemService : MlKemService {
 	private const val PARAM_PUB_KEY = "pub" // OSSL_PKEY_PARAM_PUB_KEY
 	private const val PARAM_SEED = "seed" // OSSL_PKEY_PARAM_ML_KEM_SEED
 
-	override val supportedAlgorithms: Set<MlKemAlgorithm> by lazy {
+	/**
+	 * The parameter sets implemented by the platform.
+	 */
+	internal val supportedAlgorithms: Set<MlKemAlgorithm> by lazy {
 		MlKemAlgorithm.all.filter { algorithm ->
 			val keyManagement = EVP_KEYMGMT_fetch(null, algorithm.identifier, null)
 			EVP_KEYMGMT_free(keyManagement)
 			keyManagement != null
 		}.toSet().also { ERR_clear_error() } // Failed fetches leave errors on the queue
 	}
+
+	override fun support(vararg algorithms: MlKemAlgorithm): Boolean =
+		algorithms.all { it in supportedAlgorithms }
 
 	override suspend fun <A : MlKemAlgorithm> generateKeyPair(algorithm: A): MlKemKeyPair<A> = memScoped {
 		requireSupported(algorithm)
@@ -112,7 +119,7 @@ object OpensslMlKemService : MlKemService {
 		try {
 			data.usePinned { pinnedData ->
 				val params = allocArray<OSSL_PARAM>(2)
-				OSSL_PARAM_construct_octet_string(param.cstr.ptr, pinnedData.addressOf(0), data.size.toULong()).place(params[0].ptr)
+					OSSL_PARAM_construct_octet_string(param.cstr.ptr, pinnedData.addressOf(0), data.size.toULong()).place(params[0].ptr)
 				OSSL_PARAM_construct_end().place(params[1].ptr)
 				EVP_PKEY_fromdata_init(ctx).ensureEvpSuccess("EVP_PKEY_fromdata_init")
 				EVP_PKEY_fromdata(ctx, keyPtr.ptr, selection, params).ensureEvpSuccess("EVP_PKEY_fromdata")
@@ -146,16 +153,14 @@ object OpensslMlKemService : MlKemService {
 				val ciphertext = UByteArray(encapsulationKey.algorithm.ciphertextSize)
 				val sharedSecret = UByteArray(32)
 
-				ciphertext.usePinned { pinnedCiphertext ->
-					sharedSecret.usePinned { pinnedSharedSecret ->
-						EVP_PKEY_encapsulate(
-							ctx = ctx,
-							wrappedkey = pinnedCiphertext.addressOf(0),
-							wrappedkeylen = ciphertextLen.ptr,
-							genkey = pinnedSharedSecret.addressOf(0),
-							genkeylen = sharedSecretLen.ptr
-						).ensureEvpSuccess("EVP_PKEY_encapsulate")
-					}
+				pinning(ciphertext, sharedSecret) { pinnedCiphertext, pinnedSharedSecret ->
+					EVP_PKEY_encapsulate(
+						ctx = ctx,
+						wrappedkey = pinnedCiphertext.addressOf(0),
+						wrappedkeylen = ciphertextLen.ptr,
+						genkey = pinnedSharedSecret.addressOf(0),
+						genkeylen = sharedSecretLen.ptr
+					).ensureEvpSuccess("EVP_PKEY_encapsulate")
 				}
 
 				check(ciphertextLen.value.toInt() == ciphertext.size) { "Output (ciphertext) size is not the expected" }
@@ -191,19 +196,18 @@ object OpensslMlKemService : MlKemService {
 					.ensureEvpSuccess("EVP_PKEY_decapsulate_init")
 
 				val sharedSecretLen = alloc<ULongVar> { value = 32u }
-				val sharedSecret = UByteArray(sharedSecretLen.value.toInt())
+				val sharedSecret = UByteArray(32)
 
-				sharedSecret.usePinned { pinnedSharedSecret ->
-					ciphertext.asUByteArray().usePinned { pinnedCiphertext ->
-						EVP_PKEY_decapsulate(
-							ctx = ctx,
-							unwrapped = pinnedSharedSecret.addressOf(0),
-							unwrappedlen = sharedSecretLen.ptr,
-							wrapped = pinnedCiphertext.addressOf(0),
-							wrappedlen = ciphertext.size.toULong(),
-						).ensureEvpSuccess("EVP_PKEY_decapsulate")
-					}
+				pinning(sharedSecret, ciphertext.asUByteArray()) { pinnedSharedSecret, pinnedCiphertext ->
+					EVP_PKEY_decapsulate(
+						ctx = ctx,
+						unwrapped = pinnedSharedSecret.addressOf(0),
+						unwrappedlen = sharedSecretLen.ptr,
+						wrapped = pinnedCiphertext.addressOf(0),
+						wrappedlen = ciphertext.size.toULong(),
+					).ensureEvpSuccess("EVP_PKEY_decapsulate")
 				}
+
 				check(sharedSecretLen.value.toInt() == sharedSecret.size) { "Output (sharedSecret) size is not the expected" }
 
 				sharedSecret.toByteArray()

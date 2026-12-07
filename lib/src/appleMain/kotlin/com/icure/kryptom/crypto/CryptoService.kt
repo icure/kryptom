@@ -14,10 +14,11 @@ actual val defaultCryptoService: CryptoService = object : CryptoService {
 
 	override val hmac: HmacService = IosHmacService
 
-	override val mlKem: MlKemService?
-		get() = AppleMlKemService.takeIf {
-			it.supportedAlgorithms.isNotEmpty()
+	override val mlKem: MlKemService? by lazy {
+		AppleMlKemService.takeIf {
+			it.supportedAlgorithms == MlKemAlgorithm.all
 		}
+	}
 }
 
 actual val defaultCryptoServiceAvailable = true

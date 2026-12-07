@@ -4,7 +4,7 @@ import com.icure.kryptom.crypto.AesService.Companion.IV_BYTE_LENGTH
 import com.icure.kryptom.crypto.AesService.Companion.aesEncryptedSizeFor
 import com.icure.kryptom.utils.OpensslErrorHandling.ensureEvpSuccess
 import com.icure.kryptom.utils.PlatformMethodException
-import com.icure.kryptom.utils.usePinned
+import com.icure.kryptom.utils.pinning
 import kotlinx.cinterop.CPointer
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.addressOf
@@ -57,7 +57,7 @@ object OpensslAesService : AesService {
             val writtenBytes = alloc<Int>(0)
             var totalSize = 0
             try {
-                usePinned(data.asUByteArray(), key.rawKey.asUByteArray(), initialisedIv, output.asUByteArray()) { pinnedData, rawKey, pinnedIv, pinnedOutput ->
+                pinning(data.asUByteArray(), key.rawKey.asUByteArray(), initialisedIv, output.asUByteArray()) { pinnedData, rawKey, pinnedIv, pinnedOutput ->
                     EVP_EncryptInit_ex(
                         ctx,
                         cipher,
@@ -102,7 +102,7 @@ object OpensslAesService : AesService {
             val writtenBytes = alloc<Int>(0)
             var totalSize = 0
             try {
-                usePinned(ivAndEncryptedData.asUByteArray(), key.rawKey.asUByteArray(), output.asUByteArray()) { pinnedInput, rawKey, pinnedOutput ->
+                pinning(ivAndEncryptedData.asUByteArray(), key.rawKey.asUByteArray(), output.asUByteArray()) { pinnedInput, rawKey, pinnedOutput ->
                     EVP_DecryptInit_ex(
                         ctx,
                         cipher,

@@ -17,13 +17,19 @@ import platform.Foundation.NSError
 
 /**
  * ML-KEM of CryptoKit (iOS and macOS 26 and later), through the Swift bridge of src/appleMain/swift since CryptoKit has
- * no Objective-C api. CryptoKit does not implement ML-KEM-512.
+ * no Objective-C api.
  */
 object AppleMlKemService : MlKemService {
 
-	override val supportedAlgorithms: Set<MlKemAlgorithm> by lazy {
+	/**
+	 * The parameter sets implemented by the platform.
+	 */
+	internal val supportedAlgorithms: Set<MlKemAlgorithm> by lazy {
 		if (KryptomMlKem.isAvailable()) setOf(MlKemAlgorithm.MlKem768, MlKemAlgorithm.MlKem1024) else emptySet()
 	}
+
+	override fun support(vararg algorithms: MlKemAlgorithm): Boolean =
+		algorithms.all { it in supportedAlgorithms }
 
 	override suspend fun <A : MlKemAlgorithm> generateKeyPair(algorithm: A): MlKemKeyPair<A> {
 		requireSupported(algorithm)
@@ -38,7 +44,7 @@ object AppleMlKemService : MlKemService {
 		key.rawKey.copyOf()
 
 	override suspend fun exportDecapsulationKeySeed(key: MlKemDecapsulationKey<*>): ByteArray =
-		key.seed.copyOf()
+		key.rawKey.copyOf()
 
 	override suspend fun <A : MlKemAlgorithm> loadEncapsulationKey(
 		algorithm: A,
@@ -83,7 +89,7 @@ object AppleMlKemService : MlKemService {
 
 		val sharedSecret = callingSwift("decapsulate") { error ->
 			KryptomMlKem.decapsulateWithSeed(
-				seed = decapsulationKey.seed.toNSData(),
+				seed = decapsulationKey.rawKey.toNSData(),
 				ciphertext = ciphertext.toNSData(),
 				parameterSet = decapsulationKey.algorithm.parameterSet,
 				error = error
@@ -96,7 +102,6 @@ object AppleMlKemService : MlKemService {
 	private val MlKemAlgorithm.parameterSet: KryptomMlKemParameterSet get() = when (this) {
 		MlKemAlgorithm.MlKem768 -> KryptomMlKemParameterSetMlKem768
 		MlKemAlgorithm.MlKem1024 -> KryptomMlKemParameterSetMlKem1024
-		MlKemAlgorithm.MlKem512 -> throw IllegalArgumentException("CryptoKit does not implement $this")
 	}
 
 	private fun <T : Any> callingSwift(operation: String, block: (CPointer<ObjCObjectVar<NSError?>>) -> T?): T = memScoped {

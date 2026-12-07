@@ -3,7 +3,7 @@ package com.icure.kryptom.crypto
 import com.icure.kryptom.crypto.AesService.Companion.IV_BYTE_LENGTH
 import com.icure.kryptom.crypto.AesService.Companion.aesEncryptedSizeFor
 import com.icure.kryptom.utils.PlatformMethodException
-import com.icure.kryptom.utils.usePinned
+import com.icure.kryptom.utils.pinning
 import kotlinx.cinterop.ULongVar
 import kotlinx.cinterop.addressOf
 import kotlinx.cinterop.alloc
@@ -46,7 +46,7 @@ object IosAesService : AesService {
 		val outBytes = generatedIv.copyOf(IV_BYTE_LENGTH + aesEncryptedSizeFor(data.size))
 		memScoped {
 			val dataOutMoved = alloc<ULongVar>()
-			val operationResult = usePinned(data, generatedIv, outBytes, key.rawKey) { pinnedData, pinnedIv, pinnedOut, pinnedKey ->
+			val operationResult = pinning(data, generatedIv, outBytes, key.rawKey) { pinnedData, pinnedIv, pinnedOut, pinnedKey ->
 				// TODO if in future we need to support anything other than CBC we will need to use `CCCryptorCreateWithMode`
 				CCCrypt(
 					kCCEncrypt,
@@ -81,7 +81,7 @@ object IosAesService : AesService {
 		val outBytes = ByteArray(ivAndEncryptedData.size - IV_BYTE_LENGTH)
 		return memScoped {
 			val dataOutMoved = alloc<ULongVar>()
-			val operationResult = usePinned(outBytes, ivAndEncryptedData, key.rawKey) { pinnedOutBytes, pinnedIvAndEncryptedData, pinnedKey ->
+			val operationResult = pinning(outBytes, ivAndEncryptedData, key.rawKey) { pinnedOutBytes, pinnedIvAndEncryptedData, pinnedKey ->
 				// TODO if in future we need to support anything other than CBC we will need to use `CCCryptorCreateWithMode`
 				CCCrypt(
 					kCCDecrypt,

@@ -2,7 +2,7 @@ package com.icure.kryptom.crypto
 
 import com.icure.kryptom.utils.PlatformMethodException
 import com.icure.kryptom.utils.ensureSuccess
-import com.icure.kryptom.utils.usePinned
+import com.icure.kryptom.utils.pinning
 import kotlinx.cinterop.*
 import platform.posix.memcpy
 import platform.windows.*
@@ -80,7 +80,7 @@ object BCryptAesService : AesService {
         withKeyHandle(key, algorithmHandle) { keyHandle ->
             val generatedIv = iv ?: BCryptStrongRandom.randomBytes(AesService.IV_BYTE_LENGTH)
             val ivCopy = generatedIv.copyOf()
-            usePinned(ivCopy, data) { pinnedIv, pinnedData ->
+            pinning(ivCopy, data) { pinnedIv, pinnedData ->
                 memScoped {
                     val cyphertextSize = alloc<UIntVar>()
                     BCryptEncrypt(
@@ -124,7 +124,7 @@ object BCryptAesService : AesService {
         withKeyHandle(key, algorithmHandle) { keyHandle ->
             val iv = ivAndEncryptedData.sliceArray(0 until AesService.IV_BYTE_LENGTH)
             val data = ivAndEncryptedData.sliceArray(AesService.IV_BYTE_LENGTH until ivAndEncryptedData.size)
-            usePinned(iv, data) { pinnedIv, pinnedData ->
+            pinning(iv, data) { pinnedIv, pinnedData ->
                 memScoped {
                     val decryptedTextBufferSize = alloc<UIntVar>()
                     BCryptDecrypt(

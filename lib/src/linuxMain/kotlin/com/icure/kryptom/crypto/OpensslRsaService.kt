@@ -8,7 +8,7 @@ import com.icure.kryptom.utils.PlatformMethodException
 import com.icure.kryptom.utils.base64Decode
 import com.icure.kryptom.utils.base64Encode
 import com.icure.kryptom.utils.readingFromBio
-import com.icure.kryptom.utils.usePinned
+import com.icure.kryptom.utils.pinning
 import com.icure.kryptom.utils.writingToBio
 import kotlinx.cinterop.CPointer
 import kotlinx.cinterop.CPointerVar
@@ -334,7 +334,7 @@ object OpensslRsaService : RsaService {
         memScoped {
             val ctx = EVP_MD_CTX_new() ?: throw PlatformMethodException("Could not initialise context", null)
             try {
-                usePinned(data.asUByteArray(), signature.asUByteArray()) { pinnedData, pinnedSignature ->
+                pinning(data.asUByteArray(), signature.asUByteArray()) { pinnedData, pinnedSignature ->
                     EVP_DigestVerifyInit(
                         ctx,
                         null,

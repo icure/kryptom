@@ -32,8 +32,11 @@ object BCryptMlKemService : MlKemService {
     private const val BCRYPT_MLKEM_PRIVATE_SEED_BLOB = "MLKEMPrivateSeedBlob"
     private val BCRYPT_MLKEM_PRIVATE_SEED_MAGIC = 0x534B4C4D.toUInt() // "MLKS"
 
+    /**
+     * The parameter sets implemented by the platform.
+     */
     // When CNG has ML-KEM it implements all the parameter sets.
-    override val supportedAlgorithms: Set<MlKemAlgorithm> by lazy {
+    internal val supportedAlgorithms: Set<MlKemAlgorithm> by lazy {
         memScoped {
             val handle = alloc<BCRYPT_ALG_HANDLEVar>()
             if (BCryptOpenAlgorithmProvider(handle.ptr, BCryptAlgorithm.BCRYPT_MLKEM_ALGORITHM.identifier, null, 0.toUInt()) == 0) {
@@ -42,6 +45,9 @@ object BCryptMlKemService : MlKemService {
             } else emptySet()
         }
     }
+
+    override fun support(vararg algorithms: MlKemAlgorithm): Boolean =
+        algorithms.all { it in supportedAlgorithms }
 
     override suspend fun <A : MlKemAlgorithm> generateKeyPair(algorithm: A): MlKemKeyPair<A> {
         requireSupported(algorithm)
@@ -129,10 +135,9 @@ object BCryptMlKemService : MlKemService {
         key.rawKey.copyOf()
 
     override suspend fun exportDecapsulationKeySeed(key: MlKemDecapsulationKey<*>): ByteArray =
-        key.seed.copyOf()
+        key.rawKey.copyOf()
 
     private val MlKemAlgorithm.cngParameterSet: String get() = when (this) {
-        MlKemAlgorithm.MlKem512 -> "512"
         MlKemAlgorithm.MlKem768 -> "768"
         MlKemAlgorithm.MlKem1024 -> "1024"
     }

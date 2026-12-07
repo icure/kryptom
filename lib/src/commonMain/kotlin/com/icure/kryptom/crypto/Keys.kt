@@ -278,9 +278,9 @@ expect class HmacKey<out A : HmacAlgorithm> {
  * @param dv the number of bits each coefficient of the polynomial v is compressed to in the ciphertext.
  */
 sealed class MlKemAlgorithm(
-	val k: Int,
-	val du: Int,
-	val dv: Int
+	internal val k: Int,
+	internal val du: Int,
+	internal val dv: Int
 ) {
 	/**
 	 * Unique identifier for the algorithm: the name of the parameter set in FIPS 203.
@@ -290,21 +290,21 @@ sealed class MlKemAlgorithm(
 	/**
 	 * Size in bytes of the encapsulation (public) key: ByteEncode12 of t̂ followed by the 32 bytes seed ρ.
 	 */
-	val encapsulationKeySize: Int
+	internal val encapsulationKeySize: Int
 		get() = 384 * k + 32
 
 	/**
 	 * Size in bytes of the expanded decapsulation (private) key: ByteEncode12 of ŝ, the encapsulation key, its
 	 * SHA3-256 hash and the 32 bytes implicit rejection value z.
 	 */
-	val decapsulationKeySize: Int
+	internal val decapsulationKeySize: Int
 		get() = 768 * k + 96
 
 	/**
 	 * Size in bytes of the ciphertext: the vector u (k polynomials of 256 coefficients of [du] bits) followed by the
 	 * polynomial v (256 coefficients of [dv] bits).
 	 */
-	val ciphertextSize: Int
+	internal val ciphertextSize: Int
 		get() = 32 * (du * k + dv)
 
 	/**
@@ -335,13 +335,6 @@ sealed class MlKemAlgorithm(
 	}
 
 	/**
-	 * ML-KEM-512, security category 1.
-	 */
-	data object MlKem512 : MlKemAlgorithm(2, 10, 4) {
-		override val identifier: String = Identifiers.ML_KEM_512
-	}
-
-	/**
 	 * ML-KEM-768, security category 3. Default parameter set recommended by NIST.
 	 */
 	data object MlKem768 : MlKemAlgorithm(3, 10, 4) {
@@ -357,7 +350,6 @@ sealed class MlKemAlgorithm(
 
 	companion object {
 		private object Identifiers {
-			const val ML_KEM_512 = "ML-KEM-512"
 			const val ML_KEM_768 = "ML-KEM-768"
 			const val ML_KEM_1024 = "ML-KEM-1024"
 		}
@@ -377,7 +369,7 @@ sealed class MlKemAlgorithm(
 		/**
 		 * All the ML-KEM parameter sets.
 		 */
-		val all: Set<MlKemAlgorithm> get() = setOf(MlKem512, MlKem768, MlKem1024)
+		internal val all: Set<MlKemAlgorithm> get() = setOf(MlKem768, MlKem1024)
 
 		/**
 		 * Get an algorithm from its identifier.
@@ -387,7 +379,6 @@ sealed class MlKemAlgorithm(
 		 */
 		@Throws(IllegalArgumentException::class)
 		fun fromIdentifier(identifier: String): MlKemAlgorithm = when (identifier) {
-			Identifiers.ML_KEM_512 -> MlKem512
 			Identifiers.ML_KEM_768 -> MlKem768
 			Identifiers.ML_KEM_1024 -> MlKem1024
 			else -> throw IllegalArgumentException("Unknown ml-kem algorithm $identifier")

@@ -14,7 +14,6 @@ import kotlinx.cinterop.readBytes
 import kotlinx.cinterop.reinterpret
 import kotlinx.cinterop.sizeOf
 import kotlinx.cinterop.usePinned
-import platform.posix.read
 import platform.windows.BCRYPT_RSAKEY_BLOB
 
 /**
@@ -295,7 +294,7 @@ class BCryptRsaFullPrivateKeyBlob(
     }
 }
 /**
- * ML-KEM encapsulation key, in its raw FIPS 203 encoding.
+ * ML-KEM encapsulation key.
  */
 actual class MlKemEncapsulationKey<out A : MlKemAlgorithm>(
     internal val rawKey: ByteArray,
@@ -303,9 +302,9 @@ actual class MlKemEncapsulationKey<out A : MlKemAlgorithm>(
 )
 
 /**
- * ML-KEM decapsulation key, as the seed (d || z) it is derived from.
+ * ML-KEM decapsulation key.
  */
 actual class MlKemDecapsulationKey<out A : MlKemAlgorithm>(
-    internal val seed: ByteArray,
+    internal val rawKey: ByteArray,
     actual val algorithm: A
 )

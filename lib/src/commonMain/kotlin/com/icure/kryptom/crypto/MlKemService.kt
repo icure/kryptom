@@ -4,20 +4,17 @@ package com.icure.kryptom.crypto
  * Provides access to ML-KEM ([FIPS 203](https://csrc.nist.gov/pubs/fips/203/final)) functions.
  */
 interface MlKemService {
-	/**
-	 * The parameter sets implemented by the platform, never empty. Some platforms implement only some of them (for
-	 * example browsers without ML-KEM-512).
-	 */
-	val supportedAlgorithms: Set<MlKemAlgorithm>
+
+	fun support(vararg algorithms: MlKemAlgorithm): Boolean
 
 	/**
 	 * Generates a new ML-KEM key pair for the provided parameter set.
-	 * @throws IllegalArgumentException if the parameter set is not in [supportedAlgorithms].
+	 * @throws IllegalArgumentException if the parameter set is not supported.
 	 */
 	suspend fun <A : MlKemAlgorithm> generateKeyPair(algorithm: A): MlKemKeyPair<A>
 
 	/**
-	 * Exports the encapsulation key in its raw FIPS 203 encoding (ByteEncode12(t̂) || ρ), of size
+	 * Exports the encapsulation key in its raw FIPS 203 encoding (ByteEncode12(t_hat) || rho), of size
 	 * [MlKemAlgorithm.encapsulationKeySize].
 	 */
 	suspend fun exportEncapsulationKey(key: MlKemEncapsulationKey<*>): ByteArray
@@ -31,7 +28,7 @@ interface MlKemService {
 	/**
 	 * Loads an encapsulation key from its raw FIPS 203 encoding, as given by [exportEncapsulationKey].
 	 * @throws IllegalArgumentException if the bytes are not a valid encapsulation key for the parameter set (FIPS 203
-	 * encapsulation key check), or if the parameter set is not in [supportedAlgorithms].
+	 * encapsulation key check), or if the parameter set is not supported.
 	 */
 	suspend fun <A : MlKemAlgorithm> loadEncapsulationKey(algorithm: A, encapsulationKey: ByteArray): MlKemEncapsulationKey<A>
 
@@ -39,7 +36,7 @@ interface MlKemService {
 	 * Loads the key pair derived from a seed, as given by [exportDecapsulationKeySeed]. The derivation is
 	 * deterministic: the same seed gives the same key pair on all platforms.
 	 * @throws IllegalArgumentException if the seed is not [MlKemAlgorithm.SEED_SIZE] bytes, or if the parameter set
-	 * is not in [supportedAlgorithms].
+	 * is not supported.
 	 */
 	suspend fun <A : MlKemAlgorithm> loadKeyPairFromSeed(algorithm: A, seed: ByteArray): MlKemKeyPair<A>
 
@@ -49,8 +46,7 @@ interface MlKemService {
 	 * The shared secret is 32 bytes drawn at random by the platform: two calls with the same key give a different
 	 * secret and ciphertext. Keep the secret, as a symmetric key or as the input of a key derivation function, and
 	 * send the ciphertext to the owner of the decapsulation key, who retrieves the secret with [decapsulate].
-	 * The ciphertext is [MlKemAlgorithm.ciphertextSize] bytes: 768, 1088 or 1568 for ML-KEM-512, ML-KEM-768 or
-	 * ML-KEM-1024.
+	 * The ciphertext is [MlKemAlgorithm.ciphertextSize] bytes: 1088 for ML-KEM-768, 1568 for ML-KEM-1024.
 	 */
 	suspend fun encapsulate(encapsulationKey: MlKemEncapsulationKey<*>): MlKemEncapsulation
 
@@ -68,7 +64,7 @@ interface MlKemService {
 }
 
 internal fun MlKemService.requireSupported(algorithm: MlKemAlgorithm) {
-	require(algorithm in supportedAlgorithms) { "$algorithm is not supported on this platform" }
+	require(support(algorithm)) { "$algorithm is not supported on this platform" }
 }
 
 /**

@@ -41,8 +41,7 @@ fun defaultJsCryptoAvailable(): Boolean =
  * not support the algorithm.
  */
 internal fun jsSupportsKeyGeneration(algorithmName: String): Boolean =
-	jsCryptoOrNull != null &&
-		js("typeof SubtleCrypto !== 'undefined' && typeof SubtleCrypto.supports === 'function' && SubtleCrypto.supports('generateKey', algorithmName)") as Boolean
+	jsCryptoOrNull != null && SubtleCrypto.supports?.invoke("generateKey", algorithmName, undefined) == true
 
 /**
  * https://developer.mozilla.org/en-US/docs/Web/API/Crypto
@@ -68,6 +67,17 @@ internal external class Crypto {
  * https://developer.mozilla.org/en-US/docs/Web/API/SubtleCrypto
  */
 internal external class SubtleCrypto {
+
+	companion object {
+		// null on runtimes that don't implement it (Firefox, Safari, older Node)
+		//TODO: Once stable, we can move the dynamic to something meaningful
+		val supports: ((
+			operation: String,
+			algorithm: dynamic,
+			lengthOrAdditionalAlgorithm: dynamic
+		) -> Boolean)?
+	}
+
 	/**
 	 * https://developer.mozilla.org/en-US/docs/Web/API/SubtleCrypto/generateKey#syntax
 	 */

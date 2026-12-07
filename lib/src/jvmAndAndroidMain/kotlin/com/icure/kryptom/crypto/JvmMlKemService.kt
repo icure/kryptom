@@ -16,7 +16,13 @@ import java.security.SecureRandom
 object JvmMlKemService : MlKemService {
 	private val random = SecureRandom()
 
-	override val supportedAlgorithms: Set<MlKemAlgorithm> = MlKemAlgorithm.all
+	/**
+	 * The parameter sets implemented by the platform.
+	 */
+	internal val supportedAlgorithms: Set<MlKemAlgorithm> = MlKemAlgorithm.all
+
+	override fun support(vararg algorithms: MlKemAlgorithm): Boolean =
+		algorithms.all { it in supportedAlgorithms }
 
 	override suspend fun <A : MlKemAlgorithm> generateKeyPair(algorithm: A): MlKemKeyPair<A> {
 		val generator = MLKEMKeyPairGenerator()
@@ -53,7 +59,6 @@ object JvmMlKemService : MlKemService {
 		key.key.seed
 
 	private val MlKemAlgorithm.bcParameters: MLKEMParameters get() = when (this) {
-		MlKemAlgorithm.MlKem512 -> MLKEMParameters.ml_kem_512
 		MlKemAlgorithm.MlKem768 -> MLKEMParameters.ml_kem_768
 		MlKemAlgorithm.MlKem1024 -> MLKEMParameters.ml_kem_1024
 	}

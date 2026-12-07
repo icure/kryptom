@@ -14,10 +14,16 @@ object JsMlKemService : MlKemService {
 	private val decapsulationKeyUsages = arrayOf("decapsulateKey", "decapsulateBits")
 	private val keyPairUsages = encapsulationKeyUsages + decapsulationKeyUsages
 
+	/**
+	 * The parameter sets implemented by the platform.
+	 */
 	// WebCrypto names the ML-KEM algorithms after their FIPS 203 parameter set, as the identifier does.
-	override val supportedAlgorithms: Set<MlKemAlgorithm> by lazy {
+	internal val supportedAlgorithms: Set<MlKemAlgorithm> by lazy {
 		MlKemAlgorithm.all.filter { jsSupportsKeyGeneration(it.identifier) }.toSet()
 	}
+
+	override fun support(vararg algorithms: MlKemAlgorithm): Boolean =
+		algorithms.all { it in supportedAlgorithms }
 
 	override suspend fun <A : MlKemAlgorithm> generateKeyPair(algorithm: A): MlKemKeyPair<A> {
 		requireSupported(algorithm)

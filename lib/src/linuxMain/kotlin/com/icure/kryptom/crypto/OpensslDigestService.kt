@@ -2,7 +2,7 @@ package com.icure.kryptom.crypto
 
 import com.icure.kryptom.utils.OpensslErrorHandling.ensureEvpSuccess
 import com.icure.kryptom.utils.PlatformMethodException
-import com.icure.kryptom.utils.usePinned
+import com.icure.kryptom.utils.pinning
 import kotlinx.cinterop.CPointer
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.addressOf
@@ -37,7 +37,7 @@ object OpensslDigestService : DigestService {
         memScoped {
             val written = alloc(0.toUInt())
             try {
-                usePinned(output.asUByteArray(), data.asUByteArray()) { outputPinned, dataPinned ->
+                pinning(output.asUByteArray(), data.asUByteArray()) { outputPinned, dataPinned ->
                     EVP_DigestInit_ex(
                         ctx,
                         type,
