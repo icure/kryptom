@@ -2,6 +2,7 @@ package com.icure.kryptom.crypto
 
 import com.icure.kryptom.utils.PlatformMethodException
 import com.icure.kryptom.utils.ensureSuccess
+import com.icure.kryptom.utils.usePinned
 import kotlinx.cinterop.*
 import platform.posix.memcpy
 import platform.windows.*
@@ -79,9 +80,7 @@ object BCryptAesService : AesService {
         withKeyHandle(key, algorithmHandle) { keyHandle ->
             val generatedIv = iv ?: BCryptStrongRandom.randomBytes(AesService.IV_BYTE_LENGTH)
             val ivCopy = generatedIv.copyOf()
-            val pinnedIv = ivCopy.pin()
-            val pinnedData = data.pin()
-            try {
+            usePinned(ivCopy, data) { pinnedIv, pinnedData ->
                 memScoped {
                     val cyphertextSize = alloc<UIntVar>()
                     BCryptEncrypt(
@@ -117,9 +116,6 @@ object BCryptAesService : AesService {
                     }
                     generatedIv + encrypted
                 }
-            } finally {
-                pinnedIv.unpin()
-                pinnedData.unpin()
             }
         }
     }
@@ -127,10 +123,8 @@ object BCryptAesService : AesService {
     override suspend fun decrypt(ivAndEncryptedData: ByteArray, key: AesKey<*>): ByteArray = withAlgorithmHandle(key.algorithm) { algorithmHandle ->
         withKeyHandle(key, algorithmHandle) { keyHandle ->
             val iv = ivAndEncryptedData.sliceArray(0 until AesService.IV_BYTE_LENGTH)
-            val pinnedIv = iv.pin()
             val data = ivAndEncryptedData.sliceArray(AesService.IV_BYTE_LENGTH until ivAndEncryptedData.size)
-            val pinnedData = data.pin()
-            try {
+            usePinned(iv, data) { pinnedIv, pinnedData ->
                 memScoped {
                     val decryptedTextBufferSize = alloc<UIntVar>()
                     BCryptDecrypt(
@@ -163,9 +157,6 @@ object BCryptAesService : AesService {
                     }
                     decryptedData.sliceArray(0 until actualDecryptedSize.value.toInt())
                 }
-            } finally {
-                pinnedIv.unpin()
-                pinnedData.unpin()
             }
         }
     }

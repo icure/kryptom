@@ -2,6 +2,7 @@ package com.icure.kryptom.crypto
 
 import com.icure.kryptom.utils.OpensslErrorHandling.ensureEvpSuccess
 import com.icure.kryptom.utils.PlatformMethodException
+import com.icure.kryptom.utils.usePinned
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.addressOf
 import kotlinx.cinterop.alloc
@@ -12,7 +13,6 @@ import kotlinx.cinterop.interpretCPointer
 import kotlinx.cinterop.memScoped
 import kotlinx.cinterop.pointed
 import kotlinx.cinterop.ptr
-import kotlinx.cinterop.usePinned
 import kotlinx.cinterop.value
 import libcrypto.EVP_MAC_CTX_free
 import libcrypto.EVP_MAC_CTX_new
@@ -63,17 +63,13 @@ object OpensslHmacService : HmacService {
             val params = allocArray<OSSL_PARAM>(2)
             OSSL_PARAM_construct_utf8_string("digest".cstr.ptr, digestName.cstr.ptr, digestName.length.toULong()).place(params[0].ptr)
             OSSL_PARAM_construct_end().place(params[1].ptr)
-            key.rawKey.asUByteArray().usePinned { pinnedKey ->
-                data.asUByteArray().usePinned { pinnedData ->
-                    output.asUByteArray().usePinned { pinnedOutput ->
-                        EVP_MAC_init(ctx, pinnedKey.addressOf(0), key.rawKey.size.toULong(), params).ensureEvpSuccess("EVP_MAC_init")
-                        EVP_MAC_update(ctx, pinnedData.addressOf(0), data.size.toULong())
-                        EVP_MAC_final(ctx, null, outLength.ptr, 0.toULong()).ensureEvpSuccess("EVP_MAC_final (get size)")
-                        check(outLength.value == output.size.toULong()) { "Unexpected output size - expected ${output.size}, required ${outLength.value}" }
-                        EVP_MAC_final(ctx, pinnedOutput.addressOf(0), outLength.ptr, output.size.toULong()).ensureEvpSuccess("EVP_MAC_final")
-                        check(outLength.value == output.size.toULong()) { "Unexpected output size written - expected ${output.size}, written ${outLength.value}" }
-                    }
-                }
+            usePinned(key.rawKey.asUByteArray(), data.asUByteArray(), output.asUByteArray()) { pinnedKey, pinnedData, pinnedOutput ->
+                EVP_MAC_init(ctx, pinnedKey.addressOf(0), key.rawKey.size.toULong(), params).ensureEvpSuccess("EVP_MAC_init")
+                EVP_MAC_update(ctx, pinnedData.addressOf(0), data.size.toULong())
+                EVP_MAC_final(ctx, null, outLength.ptr, 0.toULong()).ensureEvpSuccess("EVP_MAC_final (get size)")
+                check(outLength.value == output.size.toULong()) { "Unexpected output size - expected ${output.size}, required ${outLength.value}" }
+                EVP_MAC_final(ctx, pinnedOutput.addressOf(0), outLength.ptr, output.size.toULong()).ensureEvpSuccess("EVP_MAC_final")
+                check(outLength.value == output.size.toULong()) { "Unexpected output size written - expected ${output.size}, written ${outLength.value}" }
             }
             output
         } finally {

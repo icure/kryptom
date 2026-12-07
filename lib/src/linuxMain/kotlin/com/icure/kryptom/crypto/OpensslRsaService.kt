@@ -8,6 +8,7 @@ import com.icure.kryptom.utils.PlatformMethodException
 import com.icure.kryptom.utils.base64Decode
 import com.icure.kryptom.utils.base64Encode
 import com.icure.kryptom.utils.readingFromBio
+import com.icure.kryptom.utils.usePinned
 import com.icure.kryptom.utils.writingToBio
 import kotlinx.cinterop.CPointer
 import kotlinx.cinterop.CPointerVar
@@ -332,29 +333,27 @@ object OpensslRsaService : RsaService {
     ): Boolean = publicKey.use { key ->
         memScoped {
             val ctx = EVP_MD_CTX_new() ?: throw PlatformMethodException("Could not initialise context", null)
-            val pinnedData = data.asUByteArray().pin()
-            val pinnedSignature = signature.asUByteArray().pin()
             try {
-                EVP_DigestVerifyInit(
-                    ctx,
-                    null,
-                    publicKey.algorithm.EVP_digest(),
-                    null,
-                    key
-                ).ensureEvpSuccess("EVP_DigestVerifyInit")
-                initializeSignatureOrVerificationContextParams(ctx, publicKey.algorithm)
-                EVP_DigestVerifyUpdate(ctx, pinnedData.addressOf(0), data.size.toULong()).ensureEvpSuccess("EVP_DigestVerifyUpdate")
-                when (val verifyResult = EVP_DigestVerifyFinal(ctx, pinnedSignature.addressOf(0), signature.size.toULong())) {
-                    0 -> false.also { // 0 in this case does not mean an error but only means that the signature did not verify
-                        ERR_clear_error() // But there will still be an error tracked
+                usePinned(data.asUByteArray(), signature.asUByteArray()) { pinnedData, pinnedSignature ->
+                    EVP_DigestVerifyInit(
+                        ctx,
+                        null,
+                        publicKey.algorithm.EVP_digest(),
+                        null,
+                        key
+                    ).ensureEvpSuccess("EVP_DigestVerifyInit")
+                    initializeSignatureOrVerificationContextParams(ctx, publicKey.algorithm)
+                    EVP_DigestVerifyUpdate(ctx, pinnedData.addressOf(0), data.size.toULong()).ensureEvpSuccess("EVP_DigestVerifyUpdate")
+                    when (val verifyResult = EVP_DigestVerifyFinal(ctx, pinnedSignature.addressOf(0), signature.size.toULong())) {
+                        0 -> false.also { // 0 in this case does not mean an error but only means that the signature did not verify
+                            ERR_clear_error() // But there will still be an error tracked
+                        }
+                        1 -> true
+                        else -> OpensslErrorHandling.throwExceptionForCode(verifyResult)
                     }
-                    1 -> true
-                    else -> OpensslErrorHandling.throwExceptionForCode(verifyResult)
                 }
             } finally {
                 EVP_MD_CTX_free(ctx)
-                pinnedData.unpin()
-                pinnedSignature.unpin()
             }
         }
     }
