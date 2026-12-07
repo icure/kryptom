@@ -276,6 +276,7 @@ object IosRsaService : RsaService {
 				}
 			}
 		} finally {
+			CFRelease(cfSignature)
 			CFRelease(cfData)
 			CFRelease(secKey)
 		}

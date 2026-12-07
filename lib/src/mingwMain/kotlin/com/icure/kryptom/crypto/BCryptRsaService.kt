@@ -5,6 +5,7 @@ import com.icure.kryptom.crypto.asn.pkcs8PrivateToSpkiPublic
 import com.icure.kryptom.crypto.asn.toAsn1
 import com.icure.kryptom.utils.PlatformMethodException
 import com.icure.kryptom.utils.ensureSuccess
+import com.icure.kryptom.utils.usePinned
 import kotlinx.cinterop.CValuesRef
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.MemScope
@@ -12,7 +13,6 @@ import kotlinx.cinterop.UIntVar
 import kotlinx.cinterop.addressOf
 import kotlinx.cinterop.alloc
 import kotlinx.cinterop.memScoped
-import kotlinx.cinterop.pin
 import kotlinx.cinterop.ptr
 import kotlinx.cinterop.reinterpret
 import kotlinx.cinterop.usePinned
@@ -415,9 +415,7 @@ object BCryptRsaService : RsaService {
         publicKey: PublicRsaKey<RsaAlgorithm.RsaSignatureAlgorithm>
     ): Boolean = withAlgorithmHandle(publicKey.algorithm) { algorithmHandle ->
         withKeyHandle(publicKey, algorithmHandle) { keyHandle ->
-            val pinnedDataHash = hashDataForAlgorithm(publicKey.algorithm, data).pin()
-            val pinnedSignature = signature.pin()
-            try {
+            usePinned(hashDataForAlgorithm(publicKey.algorithm, data), signature) { pinnedDataHash, pinnedSignature ->
                 memScoped {
                     val (paddingInfo, paddingOption) = getPaddingInfo(publicKey.algorithm)
                     val verifyResult = BCryptVerifySignature(
@@ -433,9 +431,6 @@ object BCryptRsaService : RsaService {
                     // consistently getting C000000D instead...
                     verifyResult == 0
                 }
-            } finally {
-                pinnedDataHash.unpin()
-                pinnedSignature.unpin()
             }
         }
     }
