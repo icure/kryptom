@@ -183,6 +183,8 @@ fun configureSwiftBridge(target: KotlinNativeTarget) {
 	val sources = fileTree("src/appleMain/swift") { include("**/*.swift") }
 	val outputDir = layout.buildDirectory.dir("swift/${target.name}")
 	val compileSwiftBridge = tasks.register<Exec>("compileSwiftBridge${target.name.replaceFirstChar { it.uppercase() }}") {
+		// xcrun only exists on macOS; on other hosts the Apple targets are disabled, but IDE sync still pulls this task in
+		onlyIf("The Swift bridge is compiled on a macOS host only") { HostManager.hostIsMac }
 		inputs.files(sources)
 		outputs.dir(outputDir)
 		doFirst { outputDir.get().asFile.mkdirs() }
