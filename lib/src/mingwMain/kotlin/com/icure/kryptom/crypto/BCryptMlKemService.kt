@@ -1,10 +1,14 @@
 package com.icure.kryptom.crypto
 
 import com.icure.kryptom.utils.ensureSuccess
+import com.icure.kryptom.utils.pinning
+import kotlinx.cinterop.CFunction
+import kotlinx.cinterop.CPointer
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.UIntVar
 import kotlinx.cinterop.addressOf
 import kotlinx.cinterop.alloc
+import kotlinx.cinterop.invoke
 import kotlinx.cinterop.memScoped
 import kotlinx.cinterop.ptr
 import kotlinx.cinterop.reinterpret
@@ -20,6 +24,12 @@ import platform.windows.BCryptFinalizeKeyPair
 import platform.windows.BCryptGenerateKeyPair
 import platform.windows.BCryptImportKeyPair
 import platform.windows.BCryptOpenAlgorithmProvider
+import platform.windows.GetModuleHandleW
+import platform.windows.GetProcAddress
+import platform.windows.NTSTATUS
+import platform.windows.PUCHAR
+import platform.windows.PULONG
+import platform.windows.ULONG
 
 /**
  * ML-KEM through CNG, available on recent Windows versions (Windows 11 24H2 and Windows Server 2025 with the
@@ -27,10 +37,41 @@ import platform.windows.BCryptOpenAlgorithmProvider
  * the Windows SDK.
  */
 @OptIn(ExperimentalForeignApi::class)
-object BCryptMlKemService : MlKemService {
-    private const val BCRYPT_MLKEM_ENCAPSULATION_BLOB = "MLKEMEncapsulationBlob"
-    private const val BCRYPT_MLKEM_PRIVATE_SEED_BLOB = "MLKEMPrivateSeedBlob"
-    private val BCRYPT_MLKEM_PRIVATE_SEED_MAGIC = 0x534B4C4D.toUInt() // "MLKS"
+class BCryptMlKemService private constructor (
+    private val bcryptEncapsulate: CPointer<CFunction<(BCRYPT_KEY_HANDLE?, PUCHAR?, ULONG, PULONG?, PUCHAR?, ULONG, PULONG?, ULONG) -> NTSTATUS>>,
+    private val bcryptDecapsulate: CPointer<CFunction<(BCRYPT_KEY_HANDLE?, PUCHAR?, ULONG, PUCHAR?, ULONG, PULONG?, ULONG) -> NTSTATUS>>
+) : MlKemService {
+    companion object {
+        private const val BCRYPT_MLKEM_ENCAPSULATION_BLOB = "MLKEMEncapsulationBlob"
+        private const val BCRYPT_MLKEM_PRIVATE_SEED_BLOB = "MLKEMPrivateSeedBlob"
+
+        // dwMagic values of BCRYPT_MLKEM_KEY_BLOB: https://learn.microsoft.com/en-us/windows/win32/seccng/bcrypt/ns-bcrypt-bcrypt_mlkem_key_blob
+        private val BCRYPT_MLKEM_PUBLIC_MAGIC = 0x504B4C4D.toUInt() // "MLKP"
+        private val BCRYPT_MLKEM_PRIVATE_SEED_MAGIC = 0x534B4C4D.toUInt() // "MLKS"
+
+        private val instance: BCryptMlKemService? by lazy {
+            val bcryptModule = GetModuleHandleW("bcrypt.dll")
+
+            if (bcryptModule == null) {
+                null
+            } else {
+                val encapsulate = GetProcAddress(bcryptModule, "BCryptEncapsulate")
+                    ?.reinterpret<CFunction<(BCRYPT_KEY_HANDLE?, PUCHAR?, ULONG, PULONG?, PUCHAR?, ULONG, PULONG?, ULONG) -> NTSTATUS>>()
+                val decapsulate = GetProcAddress(bcryptModule, "BCryptDecapsulate")
+                    ?.reinterpret<CFunction<(BCRYPT_KEY_HANDLE?, PUCHAR?, ULONG, PUCHAR?, ULONG, PULONG?, ULONG) -> NTSTATUS>>()
+
+                if (encapsulate != null && decapsulate != null) {
+                    BCryptMlKemService(encapsulate, decapsulate)
+                } else {
+                    null
+                }
+            }
+        }
+
+        operator fun invoke(): BCryptMlKemService? {
+            return instance
+        }
+    }
 
     /**
      * The parameter sets implemented by the platform.
@@ -86,11 +127,8 @@ object BCryptMlKemService : MlKemService {
         return MlKemEncapsulationKey(encapsulationKey.copyOf(), algorithm)
     }
 
-    override suspend fun <A : MlKemAlgorithm> loadKeyPairFromSeed(algorithm: A, seed: ByteArray): MlKemKeyPair<A> {
-        requireSupported(algorithm)
-        MlKemAlgorithm.requireValidSeed(seed)
-        val blob = BCryptMlKemKeyBlob.of(BCRYPT_MLKEM_PRIVATE_SEED_MAGIC, algorithm.cngParameterSet, seed)
-        return withAlgorithmHandle(BCryptAlgorithm.BCRYPT_MLKEM_ALGORITHM) { algorithmHandle ->
+    private fun <T> withImportedKey(blobType: String, blob: ByteArray, block: (BCRYPT_KEY_HANDLE) -> T): T =
+        withAlgorithmHandle(BCryptAlgorithm.BCRYPT_MLKEM_ALGORITHM) { algorithmHandle ->
             memScoped {
                 val keyHandle = alloc<BCRYPT_KEY_HANDLEVar>()
                 try {
@@ -98,37 +136,113 @@ object BCryptMlKemService : MlKemService {
                         BCryptImportKeyPair(
                             algorithmHandle,
                             null,
-                            BCRYPT_MLKEM_PRIVATE_SEED_BLOB,
+                            blobType,
                             keyHandle.ptr,
                             pinned.addressOf(0).reinterpret(),
                             blob.size.toUInt(),
                             0.toUInt()
                         ).ensureSuccess("BCryptImportKeyPair")
                     }
-                    val key = checkNotNull(keyHandle.value) { "BCryptImportKeyPair succeeded without a key" }
-                    MlKemKeyPair(
-                        MlKemDecapsulationKey(seed.copyOf(), algorithm),
-                        MlKemEncapsulationKey(
-                            key.exportMlKemBlob(BCRYPT_MLKEM_ENCAPSULATION_BLOB, algorithm, algorithm.encapsulationKeySize),
-                            algorithm
-                        )
+
+                    block(
+                        checkNotNull(keyHandle.value) {
+                            "BCryptImportKeyPair succeeded without a key"
+                        }
                     )
                 } finally {
                     keyHandle.value?.also { BCryptDestroyKey(it) }
                 }
             }
         }
+
+    override suspend fun <A : MlKemAlgorithm> loadKeyPairFromSeed(algorithm: A, seed: ByteArray): MlKemKeyPair<A> {
+        requireSupported(algorithm)
+        MlKemAlgorithm.requireValidSeed(seed)
+        val blob = BCryptMlKemKeyBlob.of(BCRYPT_MLKEM_PRIVATE_SEED_MAGIC, algorithm.cngParameterSet, seed)
+
+        return withImportedKey(
+            BCRYPT_MLKEM_PRIVATE_SEED_BLOB,
+            blob
+        ) { keyHandle ->
+            MlKemKeyPair(
+                MlKemDecapsulationKey(seed.copyOf(), algorithm),
+                MlKemEncapsulationKey(
+                    keyHandle.exportMlKemBlob(BCRYPT_MLKEM_ENCAPSULATION_BLOB, algorithm, algorithm.encapsulationKeySize),
+                    algorithm
+                )
+            )
+        }
     }
 
     override suspend fun encapsulate(encapsulationKey: MlKemEncapsulationKey<*>): MlKemEncapsulation {
-        TODO("Not yet implemented")
+        val blob = BCryptMlKemKeyBlob.of(BCRYPT_MLKEM_PUBLIC_MAGIC, encapsulationKey.algorithm.cngParameterSet, encapsulationKey.rawKey)
+
+        return withImportedKey(
+            BCRYPT_MLKEM_ENCAPSULATION_BLOB,
+            blob
+        ) { keyHandle ->
+            memScoped {
+                val sharedSecret = ByteArray(32)
+                val sharedSecretLen = alloc<UIntVar>()
+                val ciphertext = ByteArray(encapsulationKey.algorithm.ciphertextSize)
+                val ciphertextLen = alloc<UIntVar>()
+
+                pinning(sharedSecret, ciphertext) { pinnedSharedSecret, pinnedCiphertext ->
+                    bcryptEncapsulate(
+                        keyHandle,
+                        pinnedSharedSecret.addressOf(0).reinterpret(),
+                        sharedSecret.size.toUInt(),
+                        sharedSecretLen.ptr,
+                        pinnedCiphertext.addressOf(0).reinterpret(),
+                        ciphertext.size.toUInt(),
+                        ciphertextLen.ptr,
+                        0u
+                    ).ensureSuccess("BCryptEncapsulate")
+                }
+
+                check(ciphertextLen.value.toInt() == ciphertext.size) { "Output (ciphertext) size is not the expected" }
+                check(sharedSecretLen.value.toInt() == sharedSecret.size) { "Output (sharedSecret) size is not the expected" }
+
+                MlKemEncapsulation(
+                    sharedSecret = sharedSecret,
+                    ciphertext = ciphertext
+                )
+            }
+        }
     }
 
     override suspend fun decapsulate(
         decapsulationKey: MlKemDecapsulationKey<*>,
         ciphertext: ByteArray
     ): ByteArray {
-        TODO("Not yet implemented")
+        decapsulationKey.algorithm.requireValidCiphertext(ciphertext)
+
+        val blob = BCryptMlKemKeyBlob.of(BCRYPT_MLKEM_PRIVATE_SEED_MAGIC, decapsulationKey.algorithm.cngParameterSet, decapsulationKey.rawKey)
+        return withImportedKey(
+            BCRYPT_MLKEM_PRIVATE_SEED_BLOB,
+            blob
+        ) { keyHandle ->
+            memScoped {
+                val sharedSecret = ByteArray(32)
+                val sharedSecretLen = alloc<UIntVar>()
+
+                pinning(sharedSecret, ciphertext) { pinnedSharedSecret, pinnedCiphertext ->
+                    bcryptDecapsulate(
+                        keyHandle,
+                        pinnedCiphertext.addressOf(0).reinterpret(),
+                        ciphertext.size.toUInt(),
+                        pinnedSharedSecret.addressOf(0).reinterpret(),
+                        sharedSecret.size.toUInt(),
+                        sharedSecretLen.ptr,
+                        0u
+                    ).ensureSuccess("BCryptDecapsulate")
+                }
+
+                check(sharedSecretLen.value.toInt() == sharedSecret.size) { "Output (sharedSecret) size is not the expected" }
+
+                sharedSecret
+            }
+        }
     }
 
     override suspend fun exportEncapsulationKey(key: MlKemEncapsulationKey<*>): ByteArray =

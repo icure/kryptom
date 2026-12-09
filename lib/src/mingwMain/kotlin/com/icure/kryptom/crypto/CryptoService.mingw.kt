@@ -9,7 +9,10 @@ actual val defaultCryptoService = object : CryptoService {
     override val strongRandom: StrongRandom get() = BCryptStrongRandom
     override val digest: DigestService get() = BCryptDigestService
     override val hmac: HmacService get() = BCryptHmacService
-    override val mlKem: MlKemService? by lazy { BCryptMlKemService.takeIf { it.supportedAlgorithms == MlKemAlgorithm.all } }
+    override val mlKem: MlKemService? by lazy {
+        BCryptMlKemService()
+            ?.takeIf { it.supportedAlgorithms == MlKemAlgorithm.all }
+    }
 }
 
 actual val defaultCryptoServiceAvailable = true
