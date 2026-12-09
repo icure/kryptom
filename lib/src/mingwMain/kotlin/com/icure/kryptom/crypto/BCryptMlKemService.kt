@@ -49,6 +49,10 @@ class BCryptMlKemService private constructor (
         private val BCRYPT_MLKEM_PUBLIC_MAGIC = 0x504B4C4D.toUInt() // "MLKP"
         private val BCRYPT_MLKEM_PRIVATE_SEED_MAGIC = 0x534B4C4D.toUInt() // "MLKS"
 
+        /**
+         * Part of the verification is in **supportedAlgorithms**
+         * @see BCryptMlKemService.supportedAlgorithms
+         */
         private val instance: BCryptMlKemService? by lazy {
             val bcryptModule = GetModuleHandleW("bcrypt.dll")
 
@@ -57,14 +61,13 @@ class BCryptMlKemService private constructor (
             } else {
                 val encapsulate = GetProcAddress(bcryptModule, "BCryptEncapsulate")
                     ?.reinterpret<CFunction<(BCRYPT_KEY_HANDLE?, PUCHAR?, ULONG, PULONG?, PUCHAR?, ULONG, PULONG?, ULONG) -> NTSTATUS>>()
+                    ?: return@lazy null
+
                 val decapsulate = GetProcAddress(bcryptModule, "BCryptDecapsulate")
                     ?.reinterpret<CFunction<(BCRYPT_KEY_HANDLE?, PUCHAR?, ULONG, PUCHAR?, ULONG, PULONG?, ULONG) -> NTSTATUS>>()
+                    ?: return@lazy null
 
-                if (encapsulate != null && decapsulate != null) {
-                    BCryptMlKemService(encapsulate, decapsulate)
-                } else {
-                    null
-                }
+                BCryptMlKemService(encapsulate, decapsulate)
             }
         }
 
@@ -82,7 +85,10 @@ class BCryptMlKemService private constructor (
             val handle = alloc<BCRYPT_ALG_HANDLEVar>()
             if (BCryptOpenAlgorithmProvider(handle.ptr, BCryptAlgorithm.BCRYPT_MLKEM_ALGORITHM.identifier, null, 0.toUInt()) == 0) {
                 BCryptCloseAlgorithmProvider(handle.value, 0.toUInt())
-                MlKemAlgorithm.all
+                setOf(
+                    MlKemAlgorithm.MlKem768,
+                    MlKemAlgorithm.MlKem1024
+                )
             } else emptySet()
         }
     }
