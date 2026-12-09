@@ -1,20 +1,15 @@
 package com.icure.kryptom.crypto
 
-import com.icure.kryptom.crypto.BCryptProperty.BlockChainingModeProperty.settingValue
 import com.icure.kryptom.utils.PlatformMethodException
 import com.icure.kryptom.utils.ensureSuccess
-import kotlinx.cinterop.alloc
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.IntVar
 import kotlinx.cinterop.MemScope
-import kotlinx.cinterop.addressOf
+import kotlinx.cinterop.alloc
 import kotlinx.cinterop.memScoped
 import kotlinx.cinterop.ptr
 import kotlinx.cinterop.reinterpret
-import kotlinx.cinterop.sizeOf
-import kotlinx.cinterop.usePinned
 import kotlinx.cinterop.value
-import kotlinx.cinterop.wcstr
 import platform.windows.BCRYPT_ALG_HANDLE
 import platform.windows.BCRYPT_ALG_HANDLEVar
 import platform.windows.BCRYPT_HANDLE

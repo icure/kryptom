@@ -5,7 +5,7 @@ import com.icure.kryptom.crypto.asn.pkcs8PrivateToSpkiPublic
 import com.icure.kryptom.crypto.asn.toAsn1
 import com.icure.kryptom.utils.PlatformMethodException
 import com.icure.kryptom.utils.ensureSuccess
-import com.icure.kryptom.utils.usePinned
+import com.icure.kryptom.utils.pinning
 import kotlinx.cinterop.CValuesRef
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.MemScope
@@ -415,7 +415,7 @@ object BCryptRsaService : RsaService {
         publicKey: PublicRsaKey<RsaAlgorithm.RsaSignatureAlgorithm>
     ): Boolean = withAlgorithmHandle(publicKey.algorithm) { algorithmHandle ->
         withKeyHandle(publicKey, algorithmHandle) { keyHandle ->
-            usePinned(hashDataForAlgorithm(publicKey.algorithm, data), signature) { pinnedDataHash, pinnedSignature ->
+            pinning(hashDataForAlgorithm(publicKey.algorithm, data), signature) { pinnedDataHash, pinnedSignature ->
                 memScoped {
                     val (paddingInfo, paddingOption) = getPaddingInfo(publicKey.algorithm)
                     val verifyResult = BCryptVerifySignature(

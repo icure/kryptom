@@ -15,6 +15,12 @@ actual val defaultCryptoService: CryptoService = object : CryptoService {
 	override val digest: DigestService = JsDigestService
 
 	override val hmac: HmacService = JsHmacService
+
+	override val mlKem: MlKemService? by lazy {
+		JsMlKemService.takeIf {
+			it.supportedAlgorithms == MlKemAlgorithm.all
+		}
+	}
 }
 
 actual val defaultCryptoServiceAvailable get() = defaultJsCryptoAvailable()

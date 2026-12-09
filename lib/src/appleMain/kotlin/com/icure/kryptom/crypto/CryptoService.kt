@@ -13,6 +13,12 @@ actual val defaultCryptoService: CryptoService = object : CryptoService {
 	override val digest: DigestService = IosDigestService
 
 	override val hmac: HmacService = IosHmacService
+
+	override val mlKem: MlKemService? by lazy {
+		AppleMlKemService.takeIf {
+			it.supportedAlgorithms == MlKemAlgorithm.all
+		}
+	}
 }
 
 actual val defaultCryptoServiceAvailable = true

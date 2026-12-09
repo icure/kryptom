@@ -2,16 +2,14 @@ package com.icure.kryptom.crypto
 
 import com.icure.kryptom.utils.OpensslErrorHandling.ensureEvpSuccess
 import com.icure.kryptom.utils.PlatformMethodException
-import com.icure.kryptom.utils.usePinned
+import com.icure.kryptom.utils.pinning
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.addressOf
 import kotlinx.cinterop.alloc
 import kotlinx.cinterop.allocArray
 import kotlinx.cinterop.cstr
 import kotlinx.cinterop.get
-import kotlinx.cinterop.interpretCPointer
 import kotlinx.cinterop.memScoped
-import kotlinx.cinterop.pointed
 import kotlinx.cinterop.ptr
 import kotlinx.cinterop.value
 import libcrypto.EVP_MAC_CTX_free
@@ -63,7 +61,7 @@ object OpensslHmacService : HmacService {
             val params = allocArray<OSSL_PARAM>(2)
             OSSL_PARAM_construct_utf8_string("digest".cstr.ptr, digestName.cstr.ptr, digestName.length.toULong()).place(params[0].ptr)
             OSSL_PARAM_construct_end().place(params[1].ptr)
-            usePinned(key.rawKey.asUByteArray(), data.asUByteArray(), output.asUByteArray()) { pinnedKey, pinnedData, pinnedOutput ->
+            pinning(key.rawKey.asUByteArray(), data.asUByteArray(), output.asUByteArray()) { pinnedKey, pinnedData, pinnedOutput ->
                 EVP_MAC_init(ctx, pinnedKey.addressOf(0), key.rawKey.size.toULong(), params).ensureEvpSuccess("EVP_MAC_init")
                 EVP_MAC_update(ctx, pinnedData.addressOf(0), data.size.toULong())
                 EVP_MAC_final(ctx, null, outLength.ptr, 0.toULong()).ensureEvpSuccess("EVP_MAC_final (get size)")

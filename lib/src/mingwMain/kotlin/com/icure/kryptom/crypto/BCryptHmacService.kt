@@ -2,7 +2,7 @@ package com.icure.kryptom.crypto
 
 import com.icure.kryptom.utils.PlatformMethodException
 import com.icure.kryptom.utils.ensureSuccess
-import com.icure.kryptom.utils.usePinned
+import com.icure.kryptom.utils.pinning
 import kotlinx.cinterop.alloc
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.addressOf
@@ -73,7 +73,7 @@ object BCryptHmacService : HmacService {
             val hashingBufferSize = algorithmHandle.getBCryptProperty(BCryptProperty.ObjectLengthProperty)
             val hashHandle = alloc<BCRYPT_HASH_HANDLEVar>()
             val hashingBuffer = ByteArray(hashingBufferSize)
-            usePinned(hashingBuffer, key.rawKey) { pinnedHashingBuffer, pinnedKey ->
+            pinning(hashingBuffer, key.rawKey) { pinnedHashingBuffer, pinnedKey ->
                 BCryptCreateHash(
                     algorithmHandle,
                     hashHandle.ptr,
