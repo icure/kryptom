@@ -14,28 +14,22 @@ plugins {
 	androidLibrary()
 	ksp()
 	id("maven-publish")
-	signing
 	id("com.vanniktech.maven.publish") version "0.34.0"
 }
 
 group = "com.icure.kryptom"
 
-val repoUsername: String by project
-val repoPassword: String by project
-val mavenReleasesRepository: String by project
+// Set by the-forge when it publishes a release (-PgitTag=x.y.z, taken from the tag it was triggered by).
+// Local builds are snapshots; pass -PgitTag=<version> to publish a specific version to the local Maven repository.
+val gitTag: String? by project
 
-project.version = "1.7.0"
+project.version = gitTag ?: "0.0.1-SNAPSHOT"
 
 val localProperties = Properties().apply {
 	kotlin.runCatching {
 		load(rootProject.file("local.properties").reader())
 	}
 }
-
-// Gradle property (-P, ORG_GRADLE_PROJECT_*, gradle.properties) if set, otherwise value from local.properties
-fun propertyOrLocal(name: String): String? =
-	project.findProperty(name)?.toString() ?: localProperties.getProperty(name)
-
 
 kotlin {
 	val frameworkName = "Kryptom"
@@ -218,19 +212,6 @@ fun configureSwiftBridge(target: KotlinNativeTarget) {
 	tasks.named("cinteropKryptomSwift${target.name.replaceFirstChar { it.uppercase() }}") { dependsOn(compileSwiftBridge) }
 }
 
-fun projectHasSignatureProperties() =
-	listOf("signing.keyId", "signing.secretKeyRingFile", "signing.password").all { propertyOrLocal(it) != null }
-
-if (projectHasSignatureProperties()) {
-	signing {
-		useInMemoryPgpKeys(
-			file(propertyOrLocal("signing.secretKeyRingFile")!!).readText(),
-			propertyOrLocal("signing.password")!!
-		)
-		sign(publishing.publications)
-	}
-}
-
 mavenPublishing {
 	coordinates(group as String, rootProject.name, project.version as String)
 
@@ -268,37 +249,21 @@ mavenPublishing {
 			developerConnection.set("scm:git:ssh://git@github.com:icure/kryptom.git")
 		}
 	}
-
-	publishToMavenCentral(automaticRelease = true)
-
-	if (projectHasSignatureProperties()) {
-		signAllPublications()
-	}
 }
 
-// The vanniktech plugin reads mavenCentralUsername/mavenCentralPassword only through providers.gradleProperty,
-// which ignores local.properties: fall back to local.properties on its (internal) build service parameters.
-gradle.sharedServices.registrations.named("maven-central-build-service") {
-	val params = parameters
-	listOf("Username", "Password").forEach { suffix ->
-		@Suppress("UNCHECKED_CAST")
-		val credential = params.javaClass.getMethod("getRepository$suffix").invoke(params) as Property<String>
-		credential.set(
-			providers.gradleProperty("mavenCentral$suffix")
-				.orElse(provider { localProperties.getProperty("mavenCentral$suffix") })
-		)
+// Published to iCure's Maven repository on Google Artifact Registry, which anyone can read. Writing to it needs the
+// artifactRegistryUsername / artifactRegistryPassword Gradle properties: the-forge passes _json_key_base64 and the
+// base64 service-account key; by hand, oauth2accesstoken and `gcloud auth print-access-token`.
+publishing {
+	repositories {
+		maven {
+			name = "artifactRegistry"
+			url = uri("https://europe-west1-maven.pkg.dev/taktik-icure/maven-icure")
+			credentials(PasswordCredentials::class)
+		}
 	}
 }
 
 //rootProject.plugins.withType(org.jetbrains.kotlin.gradle.targets.js.nodejs.NodeJsRootPlugin::class.java) {
 //	rootProject.the<NodeJsRootExtension>().version = "20.13.1"
 //}
-
-// Configure all publishing tasks
-if (!projectHasSignatureProperties()) {
-	tasks.withType<PublishToMavenRepository> {
-		doFirst {
-			throw IllegalStateException("Cannot publish to Maven Central without signing properties")
-		}
-	}
-}
