@@ -10,8 +10,24 @@ Provides access from kotlin multiplatform to:
 
 ## Using the dependency
 
-The library is published on maven. If you want to build your project also for linux you may need to modify your gradle
-configuration, depending on your system configuration.
+The library is published to iCure's Maven repository on Google Artifact Registry, which can be read without
+credentials:
+
+```kotlin
+repositories {
+  mavenCentral()
+  maven("https://europe-west1-maven.pkg.dev/taktik-icure/maven-icure")
+}
+
+dependencies {
+  implementation("com.icure.kryptom:kryptom:${kryptom_version}")
+}
+```
+
+Versions up to 1.6.1 are on Maven Central.
+
+If you want to build your project also for linux you may need to modify your gradle configuration, depending on your
+system configuration.
 
 You may need for example to add the following configuration
 
@@ -83,4 +99,29 @@ You may also need to specify the location of their executables through environme
 FIREFOX_BIN=/Applications/Firefox.app/Contents/MacOS/firefox
 ```
 
+## Releasing
 
+Releases are built on iCure's macOS build machine, driven by the private `icure/the-forge` repository, which holds this
+repository as a submodule: the Apple targets only build on macOS.
+
+To release, push a tag named after the version, such as `1.8.0` (no `v` prefix: the tag name becomes the published
+version). The `Trigger the release on the-forge` workflow then points the-forge's `kryptom` submodule at the tagged
+commit and tags the-forge `kryptom-1.8.0`, which starts the-forge's `Publish kryptom` workflow. That workflow publishes
+the library to Artifact Registry.
+
+This repository needs one secret, `THE_FORGE_CI_PAT`, a token allowed to push to `icure/the-forge`. The key of the
+service account that writes to Artifact Registry lives on the-forge.
+
+A release can also be published from a macOS workstation, bypassing the-forge, with an account allowed to write to the
+repository (the Linux targets need the OpenSSL headers, see `cinteropsIncludeDir` above):
+
+```shell
+./gradlew :lib:publishAllPublicationsToArtifactRegistryRepository --no-configuration-cache -PgitTag=<version> \
+  -PartifactRegistryUsername=oauth2accesstoken -PartifactRegistryPassword="$(gcloud auth print-access-token)"
+```
+
+To try a build in another project first, publish it to the local Maven repository:
+
+```shell
+./gradlew :lib:publishToMavenLocal -PgitTag=<version>
+```

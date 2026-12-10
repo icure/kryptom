@@ -1,0 +1,64 @@
+# Publishing happens on iCure's macOS build machine, driven by the private icure/the-forge repository, which holds this
+# repository as a submodule. Pushing a version tag here points that submodule at the tagged commit and tags the-forge
+# `kryptom-<version>`, which is what the-forge's "Publish kryptom" workflow triggers on.
+#
+# Requires the THE_FORGE_CI_PAT secret: a token allowed to push to icure/the-forge. A push made with the default
+# GITHUB_TOKEN would not start the-forge's workflow.
+# Tag releases with a bare version (`1.8.0`, not `v1.8.0`): the tag name becomes the published version.
+name: Trigger the release on the-forge
+
+on:
+    push:
+        tags:
+            - '[0-9]+.[0-9]+.[0-9]+*'
+
+permissions:
+    contents: read
+
+concurrency:
+    group: ${{ github.workflow }}
+    cancel-in-progress: false
+
+jobs:
+    trigger:
+        name: Tag the release on the-forge
+        runs-on: ubuntu-latest
+        steps:
+            -   name: Check out the-forge
+                uses: actions/checkout@v5
+                with:
+                    repository: icure/the-forge
+                    token: ${{ secrets.THE_FORGE_CI_PAT }}
+                    ref: main
+
+            -   name: Configure git
+                run: |
+                    git config user.name "github-actions[bot]"
+                    git config user.email "github-actions[bot]@users.noreply.github.com"
+
+            # The tags of this repository are annotated: ask GitHub for the commit the tag points to, not the tag object.
+            # The commit is recorded straight in the index as the submodule's commit, so kryptom is never cloned.
+            -   name: Point the submodule at the tagged commit
+                env:
+                    GH_TOKEN: ${{ github.token }}
+                run: |
+                    if ! git ls-files --stage kryptom | grep -q '^160000 '; then
+                      echo "the-forge has no kryptom submodule on main" >&2
+                      exit 1
+                    fi
+                    commit="$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_REF" --jq .sha)"
+                    echo "Releasing commit $commit"
+                    git update-index --cacheinfo "160000,$commit,kryptom"
+
+            # --atomic: the tag is pushed only along with the commit it points to.
+            -   name: Commit and tag
+                env:
+                    VERSION: ${{ github.ref_name }}
+                run: |
+                    if git diff --cached --quiet; then
+                      echo "The submodule already points at the tagged commit: tagging the current commit."
+                    else
+                      git commit -m "chore: update the kryptom submodule for release $VERSION"
+                    fi
+                    git tag -a "kryptom-$VERSION" -m "Publish kryptom $VERSION"
+                    git push --atomic origin HEAD:main "refs/tags/kryptom-$VERSION"
