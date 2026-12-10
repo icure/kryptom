@@ -10,13 +10,13 @@ Provides access from kotlin multiplatform to:
 
 ## Using the dependency
 
-The library is published to iCure's Maven repository on Google Artifact Registry, which can be read without
+The library is published to iCure's public Maven repository on Google Artifact Registry, which can be read without
 credentials:
 
 ```kotlin
 repositories {
   mavenCentral()
-  maven("https://europe-west1-maven.pkg.dev/taktik-icure/maven-icure")
+  maven("https://europe-west1-maven.pkg.dev/taktik-icure/maven-icure-public")
 }
 
 dependencies {
