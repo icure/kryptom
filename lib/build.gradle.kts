@@ -251,14 +251,14 @@ mavenPublishing {
 	}
 }
 
-// Published to iCure's Maven repository on Google Artifact Registry, which anyone can read. Writing to it needs the
-// artifactRegistryUsername / artifactRegistryPassword Gradle properties: the-forge passes _json_key_base64 and the
-// base64 service-account key; by hand, oauth2accesstoken and `gcloud auth print-access-token`.
+// Published to iCure's public Maven repository on Google Artifact Registry, which anyone can read. Writing to it
+// needs the artifactRegistryUsername / artifactRegistryPassword Gradle properties: the-forge passes _json_key_base64
+// and the base64 service-account key; by hand, oauth2accesstoken and `gcloud auth print-access-token`.
 publishing {
 	repositories {
 		maven {
 			name = "artifactRegistry"
-			url = uri("https://europe-west1-maven.pkg.dev/taktik-icure/maven-icure")
+			url = uri("https://europe-west1-maven.pkg.dev/taktik-icure/maven-icure-public")
 			credentials(PasswordCredentials::class)
 		}
 	}
