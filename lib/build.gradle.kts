@@ -1,4 +1,6 @@
+import org.jetbrains.kotlin.gradle.ExperimentalKotlinGradlePluginApi
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+import org.jetbrains.kotlin.gradle.plugin.KotlinPublicationFormat
 import org.jetbrains.kotlin.gradle.plugin.mpp.KotlinNativeTarget
 import org.jetbrains.kotlin.gradle.plugin.mpp.TestExecutable
 import org.jetbrains.kotlin.gradle.plugin.mpp.apple.XCFramework
@@ -43,7 +45,7 @@ kotlin {
 			jvmTarget.set(JvmTarget.JVM_11)
 		}
 	}
-	js(IR) {
+	js {
 		browser {
 			testTask {
 				useKarma {
@@ -115,6 +117,12 @@ kotlin {
 	}
 	mingwX64()
 	applyDefaultHierarchyTemplate()
+
+	// Publishes the platform artifacts (all but JVM and Android) as a single .kar archive instead of one publication per target
+	@OptIn(ExperimentalKotlinGradlePluginApi::class)
+	publishing {
+		publicationFormat.set(KotlinPublicationFormat.KOTLIN_ARCHIVE)
+	}
 
 	with(sourceSets) {
 		val commonMain = get("commonMain")
